@@ -4,6 +4,8 @@ import com.netease.nim.camellia.core.model.Resource;
 import com.netease.nim.camellia.core.model.ResourceTable;
 import com.netease.nim.camellia.core.util.ReadableResourceTableUtil;
 import com.netease.nim.camellia.core.util.ResourceTransferUtil;
+import com.netease.nim.camellia.redis.base.resource.RedissResource;
+import com.netease.nim.camellia.redis.base.resource.RedisResource;
 import com.netease.nim.camellia.redis.base.resource.RedisSentinelResource;
 import com.netease.nim.camellia.redis.base.resource.RedisSentinelSlavesResource;
 import com.netease.nim.camellia.redis.proxy.conf.Constants;
@@ -63,6 +65,53 @@ public class PasswordMaskUtils {
                         ((RedisSentinelSlavesResource) resource).getSentinelUserName(), sentinelPassword);
                 cache.put(url, redisSentinelSlavesResource.getUrl());
                 return redisSentinelSlavesResource.getUrl();
+            } else if (resource instanceof RedisResource || resource instanceof RedissResource) {
+                //fork 补丁：带两阶段认证辅助凭证的 redis/rediss 资源，helper 密码在 URL 参数段，
+                //下方通用分支只遮 @ 前的账号密码段、参数段会原样带出——这里显式重建遮蔽后的 URL
+                String userName;
+                String password;
+                int db;
+                String host;
+                int port;
+                String helperUserName = null;
+                String maskedHelperPassword = null;
+                String maskedPassword;
+                boolean rediss;
+                if (resource instanceof RedissResource) {
+                    RedissResource redissResource = (RedissResource) resource;
+                    userName = redissResource.getUserName();
+                    password = redissResource.getPassword();
+                    db = redissResource.getDb();
+                    host = redissResource.getHost();
+                    port = redissResource.getPort();
+                    helperUserName = redissResource.getHelperUserName();
+                    maskedHelperPassword = redissResource.getHelperPassword() == null ? null : maskStr(redissResource.getHelperPassword().length());
+                    maskedPassword = password == null ? null : maskStr(password.length());
+                    rediss = true;
+                } else {
+                    RedisResource redisResource = (RedisResource) resource;
+                    userName = redisResource.getUserName();
+                    password = redisResource.getPassword();
+                    db = redisResource.getDb();
+                    host = redisResource.getHost();
+                    port = redisResource.getPort();
+                    helperUserName = redisResource.getHelperUserName();
+                    maskedHelperPassword = redisResource.getHelperPassword() == null ? null : maskStr(redisResource.getHelperPassword().length());
+                    maskedPassword = password == null ? null : maskStr(password.length());
+                    rediss = false;
+                }
+                String maskedUrl;
+                if (helperUserName != null) {
+                    maskedUrl = rediss
+                            ? new RedissResource(host, port, userName, maskedPassword, db, helperUserName, maskedHelperPassword).getUrl()
+                            : new RedisResource(host, port, userName, maskedPassword, db, helperUserName, maskedHelperPassword).getUrl();
+                } else {
+                    maskedUrl = rediss
+                            ? new RedissResource(host, port, userName, maskedPassword, db).getUrl()
+                            : new RedisResource(host, port, userName, maskedPassword, db).getUrl();
+                }
+                cache.put(url, maskedUrl);
+                return maskedUrl;
             }
 
             int i = url.indexOf("://");

@@ -8,6 +8,7 @@ import com.netease.nim.camellia.core.util.ReadableResourceTableUtil;
 import com.netease.nim.camellia.redis.base.resource.RedisResourceUtil;
 import com.netease.nim.camellia.redis.proxy.auth.ClientIdentity;
 import com.netease.nim.camellia.redis.proxy.monitor.CommandMonitor;
+import com.netease.nim.camellia.redis.proxy.monitor.PasswordMaskUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,7 +92,9 @@ public abstract class RouteConfProvider {
             callback.callback(resourceTable);
         }
         if (logger.isInfoEnabled()) {
-            logger.info("resourceTable update, bid = {}, bgroup = {}, resourceTable = {}", bid, bgroup, ReadableResourceTableUtil.readableResourceTable(resourceTable));
+            //fork 补丁：日志走脱敏（资源 URL 可能带 slot 密码/helper 密码参数，与 UpstreamRedisClientTemplate 初始化日志同款遮蔽）
+            logger.info("resourceTable update, bid = {}, bgroup = {}, resourceTable = {}", bid, bgroup,
+                    ReadableResourceTableUtil.readableResourceTable(PasswordMaskUtils.maskResourceTable(resourceTable)));
         }
     }
 

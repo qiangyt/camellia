@@ -71,10 +71,22 @@ public class RedisResourceUtil {
                     db = Integer.parseInt(dbStr);
                 }
 
+                //两阶段认证辅助凭证（kailash 固定 db 场景，fork 补丁）：URL 参数形态，与 sentinelUserName/sentinelPassword 同范式。
+                //只配一边属于配置错误，这里直接报错（与 RedisConnectionAddr 构造的 fail-fast 对齐），不允许静默降级成单阶段
+                String helperUserName = paramMap.get("helperUserName");
+                String helperPassword = paramMap.get("helperPassword");
+                if ((helperUserName == null || helperUserName.isEmpty()) != (helperPassword == null || helperPassword.isEmpty())) {
+                    throw new CamelliaRedisException("helperUserName/helperPassword must be set together");
+                }
+                if (helperUserName == null || helperUserName.isEmpty()) {
+                    helperUserName = null;
+                    helperPassword = null;
+                }
+
                 if (redisType == RedisType.Rediss) {
-                    return new RedissResource(host, port, userName, password, db);
+                    return new RedissResource(host, port, userName, password, db, helperUserName, helperPassword);
                 } else {
-                    return new RedisResource(host, port, userName, password, db);
+                    return new RedisResource(host, port, userName, password, db, helperUserName, helperPassword);
                 }
             } else if (redisType == RedisType.RedisSentinel || redisType == RedisType.RedissSentinel) {
                 String substring = url.substring(redisType.getPrefix().length());

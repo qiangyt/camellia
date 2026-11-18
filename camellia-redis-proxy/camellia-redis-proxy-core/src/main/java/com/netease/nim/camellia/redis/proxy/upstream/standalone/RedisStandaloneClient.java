@@ -23,12 +23,16 @@ public class RedisStandaloneClient extends AbstractSimpleRedisClient {
 
     public RedisStandaloneClient(RedisResource resource) {
         this.resource = resource;
-        this.addr = new RedisConnectionAddr(resource.getHost(), resource.getPort(), resource.getUserName(), resource.getPassword(), resource.getDb());
+        //helper 凭证接线进 addr（Task 0.2 两阶段认证的生产启用入口）：
+        //资源 URL 带 helperUserName/helperPassword 参数时，addr 带上两字段，建连走 AUTH(helper) → PING → SELECT(路由 db) → AUTH(slot)
+        this.addr = new RedisConnectionAddr(resource.getHost(), resource.getPort(), resource.getUserName(), resource.getPassword(),
+                false, resource.getDb(), true, resource.getHelperUserName(), resource.getHelperPassword());
     }
 
     public RedisStandaloneClient(RedissResource resource) {
         this.resource = resource;
-        this.addr = new RedisConnectionAddr(resource.getHost(), resource.getPort(), resource.getUserName(), resource.getPassword(), resource.getDb());
+        this.addr = new RedisConnectionAddr(resource.getHost(), resource.getPort(), resource.getUserName(), resource.getPassword(),
+                false, resource.getDb(), true, resource.getHelperUserName(), resource.getHelperPassword());
     }
 
     @Override

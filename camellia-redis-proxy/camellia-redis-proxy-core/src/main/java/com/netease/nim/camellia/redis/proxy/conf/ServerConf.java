@@ -71,6 +71,31 @@ public class ServerConf {
         return ProxyDynamicConf.getInt("http.port", -1);
     }
 
+    /**
+     * 管理 API 端口（fork 补丁，kailash 集成形态专用，配置键 admin.port）。
+     * 语义：AdminApiServer 被装配即代表管理面启用，此时 admin.port <= 0 = 配置错误 → 装配方拒启动；
+     * 不装配则本键无消费方（纯代理形态向后兼容）。端口只应暴露给栈网络。
+     */
+    public static int adminPort() {
+        return ProxyDynamicConf.getInt("admin.port", -1);
+    }
+
+    /**
+     * 管理 API 的路由存储目录（配置键 admin.route.store.dir）。
+     * 目录下每个 slotId 一个私有格式文件，由 RouteStore 读写；目录不存在会在 RouteStore 构造时创建。
+     */
+    public static String adminRouteStoreDir() {
+        return ProxyDynamicConf.getString("admin.route.store.dir", null);
+    }
+
+    /**
+     * 管理 API 的认证 key（配置键 admin.api.key），请求头 X-Admin-API-Key 与它做常数时间比较。
+     * 管理面启用时为空 = 配置错误 → 拒启动；key 内容不进任何日志。
+     */
+    public static String adminApiKey() {
+        return ProxyDynamicConf.getString("admin.api.key", null);
+    }
+
     public static String udsPath() {
         return ProxyDynamicConf.getString("uds.path", null);
     }
