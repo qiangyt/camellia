@@ -16,8 +16,10 @@ import java.util.Set;
  *
  * <p>前置：脚本必须通过 tree-sitter 语法解析（语法不合法直接不匹配——不合法脚本不可能被
  * 可审核规则覆盖）；canonical/digest 计算与 0.4a 采集端一致（见 LuaScriptNormalizer）。
+ *
+ * <p>非 final：无可变状态，开放继承仅用于测试替身（如模拟 canonical 分歧抛异常验证门禁防线）。
  */
-public final class RuleMatcher {
+public class RuleMatcher {
 
     private static final Logger logger = LoggerFactory.getLogger(RuleMatcher.class);
 
@@ -42,7 +44,18 @@ public final class RuleMatcher {
             }
             return null;
         }
-        String canonical = LuaScriptNormalizer.canonical(script);
+        String canonical;
+        try {
+            canonical = LuaScriptNormalizer.canonical(script);
+        } catch (IllegalArgumentException e) {
+            //分歧脚本（语法树判合法、规范化扫描器判字符串/长字符串未终结）按未匹配处理：
+            //fail-closed，绝不让异常穿透到调用方（调用方会按连接错误处理而非脚本拒绝）
+            if (logger.isWarnEnabled()) {
+                logger.warn("[lua-script] canonical diverged from syntax tree (scanner reports unterminated string),"
+                        + " treat as unmatched, reason = {}", e.getMessage());
+            }
+            return null;
+        }
         String digest = LuaScriptNormalizer.sha256Hex(canonical);
         String currentVersion = LuaRuleRepository.currentProxyVersion();
 
@@ -71,6 +84,29 @@ public final class RuleMatcher {
         if (!info.callCommands().equals(match.getCalls())) {
             return false;
         }
+        Set<String> prependParams = new LinkedHashSet<>();
+        for (LuaRuleOperation operation : rule.getOperations()) {
+            if (operation.getAction() == LuaRuleAction.PREPEND_SLOT_PREFIX) {
+                prependParams.add(operation.getParam());
+            }
+        }
+        //频道静态解析校验（防「改写脱靶」）：规则要加前缀时，脚本出现任何动态频道实参（拼接/
+        //函数调用/未绑定变量）= 不可审核 = 不命中；且规则声明的前缀参数集合必须恰好覆盖脚本实际
+        //的频道参数集合——否则前缀会加到无关位置而真频道位置裸发（如脚本 publish 用 KEYS[9] 而
+        //规则只声明 KEYS[2]，调用序却完全相同）。规则不含 prepend（纯 keep/strip/reject）时无
+        //加前缀动作，无脱靶面，不施加频道约束（strip 目标位与频道位本就允许不同）
+        boolean prefixing = !prependParams.isEmpty();
+        boolean constrained = LuaRuleMatch.TYPE_CONSTRAINED.equals(match.getType());
+        if (prefixing || constrained) {
+            for (String channel : info.channelKeys()) {
+                if (ScriptInfo.DYNAMIC_CHANNEL.equals(channel)) {
+                    return false;
+                }
+            }
+            if (!prependParams.equals(info.channelKeys())) {
+                return false;
+            }
+        }
         if (LuaRuleMatch.TYPE_CALL_SEQUENCE.equals(match.getType())) {
             return true;
         }
@@ -81,19 +117,6 @@ public final class RuleMatcher {
                 return false;
             }
         }
-        //脚本的全部 publish 频道实参必须静态可解析（出现动态形态 = 不可审核 = 不命中）
-        for (String channel : info.channelKeys()) {
-            if (ScriptInfo.DYNAMIC_CHANNEL.equals(channel)) {
-                return false;
-            }
-        }
-        //规则声明的前缀参数集合必须恰好覆盖脚本实际的频道参数集合——规则只作用于它声明过的频道位置
-        Set<String> prependParams = new LinkedHashSet<>();
-        for (LuaRuleOperation operation : rule.getOperations()) {
-            if (operation.getAction() == LuaRuleAction.PREPEND_SLOT_PREFIX) {
-                prependParams.add(operation.getParam());
-            }
-        }
-        return prependParams.equals(info.channelKeys());
+        return true;
     }
 }

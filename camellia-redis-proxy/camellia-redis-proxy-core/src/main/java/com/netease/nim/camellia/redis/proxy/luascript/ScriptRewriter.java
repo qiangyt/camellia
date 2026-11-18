@@ -41,12 +41,12 @@ public final class ScriptRewriter {
      */
     public static byte[][] rewrite(byte[][] objects, LuaRule rule, byte[] prefix) {
         long numkeys = parseNumKeys(objects);
-        int keyCount = (int) numkeys;
-        //numkeys 必须是 0..实际 KEYS 数（负数/超出都说明参数定位不成立，fail-closed——负数若放行，
-        //ARGV 定位会算出错位下标改到 numkeys 槽位）
-        if (numkeys < 0 || keyCount > objects.length - 3) {
+        //numkeys 必须是 0..实际 KEYS 数，且在 long 域完成比较后再收窄 int——先收窄会被
+        //2^32+1 这类值回绕成小整数绕过范围检查（改写按错位下标落到别的参数槽）
+        if (numkeys < 0 || numkeys > (long) objects.length - 3L) {
             throw new LuaScriptRejectException("numkeys out of range: " + numkeys + ", args = " + (objects.length - 3));
         }
+        int keyCount = (int) numkeys;
         byte[][] out = new byte[objects.length][];
         boolean changed = false;
         for (LuaRuleOperation operation : rule.getOperations()) {

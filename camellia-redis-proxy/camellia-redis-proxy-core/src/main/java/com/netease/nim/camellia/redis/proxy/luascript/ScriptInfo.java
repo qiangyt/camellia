@@ -17,9 +17,10 @@ import java.util.Set;
  *   <li>{@link #callCommands()}：按出现序提取 redis.call / redis.pcall 的命令名实参——字面量取其值，
  *       非字面量（如 ARGV[n] 传命令名的动态形态）记为 {@link #DYNAMIC_COMMAND}（不可能与任何
  *       字面调用序声明相等）；</li>
- *   <li>{@link #bindings()}：{@code local var = expr} / {@code var = expr} 的直接赋值追踪（单层）——
- *       值恰为 KEYS[n] 时记 var→KEYS[n]，否则记 var→null（污染标记：该变量此后不可作为 KEYS
- *       静态来源使用，对应「遇函数调用/拼接即不匹配」）；后一次赋值覆盖前一次（Lua 语义）；</li>
+ *   <li>{@link #bindings()}：块顶层 {@code local var = expr} / {@code var = expr} 的直接赋值追踪
+ *       （单层）——值恰为 KEYS[n] 时记 var→KEYS[n]；值是其他来源（函数调用/拼接等）记 var→null，
+ *       且分支/循环/函数体等块内部的赋值一律记 var→null（防分支赋值假阳性：运行时条件不成立时
+ *       实际值并非 KEYS，前缀会加错位置）；后一次赋值覆盖前一次（Lua 语义，污染覆盖绑定）；</li>
  *   <li>{@link #channelKeys()}：所有 publish/ppublish 调用的频道实参静态解析结果——KEYS 字面量、
  *       经绑定表可解析的变量记入；任何动态形态（拼接/函数调用/未绑定变量）记入
  *       {@link #DYNAMIC_CHANNEL}（脚本含动态频道 = 不可审核 = 拒绝）。</li>
@@ -31,6 +32,15 @@ final class ScriptInfo {
     static final String DYNAMIC_COMMAND = "?";
     /** 频道实参不可静态解析时的占位 */
     static final String DYNAMIC_CHANNEL = "?";
+
+    /**
+     * 块引入节点：赋值语句的父链上出现这些节点时，赋值不在块顶层（可能受分支/循环条件控制、
+     * 或在延迟执行的函数体内），一律按污染处理（spec「仅直接赋值」的收紧口径——防分支赋值
+     * 假阳性：运行时条件不成立时实际发布到别的值，前缀却加在分支位置）。
+     */
+    private static final Set<String> BLOCK_NODES = Set.of(
+            "if_statement", "while_statement", "repeat_statement", "do_statement",
+            "for_statement", "function_declaration", "function_definition");
 
     private final List<String> callCommands;
     private final Map<String, String> bindings;
@@ -59,22 +69,23 @@ final class ScriptInfo {
         List<String> callCommands = new ArrayList<>();
         Map<String, String> bindings = new HashMap<>();
         Set<String> channelKeys = new LinkedHashSet<>();
-        walk(root, bytes, callCommands, bindings, channelKeys);
+        walk(root, bytes, false, callCommands, bindings, channelKeys);
         return new ScriptInfo(callCommands, bindings, channelKeys);
     }
 
-    //按源码顺序深度优先遍历（child 序即源码序），提取三类信息
-    private static void walk(TSNode node, byte[] bytes, List<String> callCommands,
+    //按源码顺序深度优先遍历（child 序即源码序），提取三类信息；inBlock = 当前位置已进入某块引入节点内部
+    private static void walk(TSNode node, byte[] bytes, boolean inBlock, List<String> callCommands,
                              Map<String, String> bindings, Set<String> channelKeys) {
         String type = node.getType();
         if ("function_call".equals(type)) {
             collectCall(node, bytes, callCommands, bindings, channelKeys);
         } else if ("assignment_statement".equals(type)) {
-            collectAssignment(node, bytes, bindings);
+            collectAssignment(node, bytes, inBlock, bindings);
         }
+        boolean childInBlock = inBlock || BLOCK_NODES.contains(type);
         int count = node.getChildCount();
         for (int i = 0; i < count; i++) {
-            walk(node.getChild(i), bytes, callCommands, bindings, channelKeys);
+            walk(node.getChild(i), bytes, childInBlock, callCommands, bindings, channelKeys);
         }
     }
 
@@ -119,8 +130,9 @@ final class ScriptInfo {
     }
 
     //assignment_statement（local 声明与普通赋值同型，该节点无字段名，按类型定位两个子节点）：
-    //variable_list 的各 name 对 expression_list 的各 value（多变量多值按位置对应）
-    private static void collectAssignment(TSNode node, byte[] bytes, Map<String, String> bindings) {
+    //variable_list 的各 name 对 expression_list 的各 value（多变量多值按位置对应）。
+    //inBlock = 赋值在分支/循环/函数体等块内部：不是「直接赋值」，按污染处理（spec 单层变量追踪收紧）
+    private static void collectAssignment(TSNode node, byte[] bytes, boolean inBlock, Map<String, String> bindings) {
         TSNode variableList = null;
         TSNode expressionList = null;
         int count = node.getChildCount();
@@ -145,8 +157,9 @@ final class ScriptInfo {
             if ("identifier".equals(vars.get(i).getType())) {
                 String var = text(vars.get(i), bytes);
                 if (!var.isEmpty()) {
-                    //值恰为 KEYS[n] → 记绑定；否则记污染（null 覆盖任何早先的 KEYS 绑定）
-                    bindings.put(var, keysIndex(values.get(i), bytes));
+                    //块顶层的 KEYS 直取才记绑定；否则记污染（null 覆盖任何早先的 KEYS 绑定——
+                    //last-wins 且污染优先，保证「运行时可能不是 KEYS 值」的变量绝不通过绑定校验）
+                    bindings.put(var, inBlock ? null : keysIndex(values.get(i), bytes));
                 }
             }
         }

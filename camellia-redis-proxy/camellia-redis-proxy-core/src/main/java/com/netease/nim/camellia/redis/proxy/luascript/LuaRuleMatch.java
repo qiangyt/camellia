@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
  *   <li>{@link #TYPE_CALL_SEQUENCE}：受控调用序——AST 提取的 redis.call/redis.pcall 命令名序列
  *       与 {@code calls} 声明完全相等才命中（多一个/少一个/顺序不同都不命中）。</li>
  *   <li>{@link #TYPE_CONSTRAINED}：单层变量追踪——{@code bindings} 声明的每个变量必须存在
- *       {@code local var = KEYS[n]} / {@code var = KEYS[n]} 形式的直接赋值（遇函数调用/拼接等
- *       任何非 KEYS 直取来源即不匹配），且脚本所有 publish 频道实参都可静态解析到 KEYS 位置。</li>
+ *       块顶层的 {@code local var = KEYS[n]} / {@code var = KEYS[n]} 形式直接赋值（遇函数调用/
+ *       拼接等任何非 KEYS 直取来源、或赋值在分支/循环/函数体等块内部，即不匹配——块内赋值可能
+ *       运行时不生效，前缀会加错位置）。</li>
  * </ul>
  */
 public final class LuaRuleMatch {

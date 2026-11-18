@@ -91,7 +91,14 @@ public final class LuaScriptGate {
                 return reject(channelInfo, redisCommand, "sha not registered");
             }
         }
-        LuaRule rule = matcher.match(new String(script, StandardCharsets.UTF_8));
+        LuaRule rule;
+        try {
+            rule = matcher.match(new String(script, StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException e) {
+            //防线（match 内部已收口 canonical IAE，此处兜住其余IllegalArgumentException 形态的
+            //解析分歧）：统一转保守拒绝，绝不让异常穿透出去把「脚本拒绝」变成「连接错误」
+            return reject(channelInfo, redisCommand, "matcher rejected: " + e.getMessage());
+        }
         if (rule == null) {
             return reject(channelInfo, redisCommand, "no rule matched (digest + dynamic tiers)");
         }

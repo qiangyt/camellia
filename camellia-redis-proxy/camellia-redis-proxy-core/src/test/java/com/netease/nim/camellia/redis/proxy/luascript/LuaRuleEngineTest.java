@@ -175,6 +175,48 @@ public class LuaRuleEngineTest {
     }
 
     @Test
+    public void callSequenceTier_offTargetChannel_noMatch() {
+        //reviewer Important 1 反例：调用序与声明完全相等，但脚本的真实频道在规则未声明的位置
+        //（KEYS[9]）——若只比命令名序列就命中，前缀会加到 KEYS[2] 而真频道 KEYS[9] 裸发
+        LuaRule seqRule = rule("seq-del-publish",
+                matchCallSequence("del", "publish"),
+                op("KEYS[1]", LuaRuleAction.KEEP_ORIGINAL),
+                op("KEYS[2]", LuaRuleAction.PREPEND_SLOT_PREFIX),
+                op("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL));
+        RuleMatcher matcher = new RuleMatcher(new LuaRuleRepository(List.of(seqRule)));
+        LuaScriptGate gate = new LuaScriptGate(matcher, new ScriptShaRegistry(64));
+
+        Assert.assertNull("频道位置与声明不符必须不命中（防改写脱靶）",
+                matcher.match("redis.call('del', KEYS[1]) redis.call('publish', KEYS[9], ARGV[1])"));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", "redis.call('del', KEYS[1]) redis.call('publish', KEYS[9], ARGV[1])", "2", "k1", "k2", "a1"));
+        Assert.assertNotNull("脱靶脚本必须拒绝", reply);
+        Assert.assertEquals("ERR lua script is not registered", reply.getError());
+
+        //动态频道实参（变量未经块顶层 KEYS 直取绑定）同样不许命中
+        Assert.assertNull("动态频道实参必须不命中",
+                matcher.match("redis.call('del', KEYS[1]) local c = 'x' redis.call('publish', c, ARGV[1])"));
+
+        //对照：频道位置与声明一致时照常命中（校验不误伤对齐场景）
+        LuaRule hit = matcher.match("redis.call('del', KEYS[1]) redis.call('publish', KEYS[2], ARGV[1])");
+        Assert.assertNotNull("对齐场景必须照常命中", hit);
+        Assert.assertEquals("seq-del-publish", hit.getId());
+    }
+
+    @Test
+    public void callSequenceTier_withoutPrepend_skipsChannelCheck() {
+        //纯 strip/keep 规则无加前缀动作，无脱靶面：频道位置与 ops 不必对应，strip 目标位合法
+        LuaRule stripRule = rule("seq-strip",
+                matchCallSequence("publish"),
+                op("KEYS[1]", LuaRuleAction.STRIP_SLOT_PREFIX),
+                op("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL));
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(new LuaRuleRepository(List.of(stripRule))), new ScriptShaRegistry(64));
+        Command command = cmd("EVAL", "redis.call('publish', KEYS[1], ARGV[1])", "1", "1|slot-7|chan", "v");
+        Assert.assertNull(gate.intercept(channel(1L, "slot-7"), command));
+        Assert.assertEquals("chan", str(command.getObjects()[3]));
+    }
+
+    @Test
     public void constrainedTier_positive_localChannelFromKeys() {
         LuaRule constrainedRule = rule("constrained-publish",
                 matchConstrained(List.of("publish"), List.of(binding("channel", "KEYS[2]"))),
@@ -186,6 +228,34 @@ public class LuaRuleEngineTest {
         LuaRule matched = matcher.match("local channel = KEYS[2]\nredis.call('publish', channel, ARGV[1])");
         Assert.assertNotNull("constrained 档必须命中（channel 直接赋值自 KEYS[2]）", matched);
         Assert.assertEquals("constrained-publish", matched.getId());
+    }
+
+    @Test
+    public void constrainedTier_branchAssignment_noFalsePositive() {
+        //reviewer Important 2 反例：分支内赋值可能运行时不生效——X=false 时脚本实际发布到
+        //'dirty'（无前缀的裸频道），前缀却会加在 KEYS[2]。块内赋值一律按污染处理，不许命中
+        LuaRule constrainedRule = rule("constrained-publish",
+                matchConstrained(List.of("publish"), List.of(binding("channel", "KEYS[2]"))),
+                op("KEYS[1]", LuaRuleAction.KEEP_ORIGINAL),
+                op("KEYS[2]", LuaRuleAction.PREPEND_SLOT_PREFIX),
+                op("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL));
+        RuleMatcher matcher = new RuleMatcher(new LuaRuleRepository(List.of(constrainedRule)));
+        LuaScriptGate gate = new LuaScriptGate(matcher, new ScriptShaRegistry(64));
+
+        String branchScript = "local channel = 'dirty'\nif KEYS[3] == 'x' then channel = KEYS[2] end\nredis.call('publish', channel, ARGV[1])";
+        Assert.assertNull("分支内赋值（可能不生效）必须不命中", matcher.match(branchScript));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", branchScript, "3", "k1", "k2", "k3", "a1"));
+        Assert.assertNotNull("分支赋值脚本必须拒绝", reply);
+        Assert.assertEquals("ERR lua script is not registered", reply.getError());
+
+        //反向污染同样不命中：顶层绑定了 KEYS，分支里改成字面量（运行时可能发布裸值）
+        String reverseScript = "local channel = KEYS[2]\nif KEYS[3] == 'x' then channel = 'dirty' end\nredis.call('publish', channel, ARGV[1])";
+        Assert.assertNull("分支内改写为非 KEYS 来源必须不命中", matcher.match(reverseScript));
+
+        //函数体内的赋值同样延迟执行，一律污染
+        String functionScript = "local channel = KEYS[2]\nlocal f = function() channel = KEYS[5] end\nredis.call('publish', channel, ARGV[1])";
+        Assert.assertNull("函数体内赋值必须不命中", matcher.match(functionScript));
     }
 
     // ==================================================================================
@@ -551,6 +621,41 @@ public class LuaRuleEngineTest {
                 cmd("EVAL", FORCE_UNLOCK_2KEYS_LITERAL, "abc", "k1", "k2", "a1"));
         Assert.assertNotNull("非数字 numkeys 必须拒绝", reply2);
         Assert.assertEquals("ERR lua script is not registered", reply2.getError());
+    }
+
+    @Test
+    public void numkeysIntWraparound_failClosed() {
+        //reviewer Minor 1：numkeys=2^32+1 若先收窄 int 再比较会回绕成 1 绕过范围检查——
+        //必须在 long 域完成比较；本用例的脚本本身能命中预置规则，拒绝必须发生在改写层
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", FORCE_UNLOCK_2KEYS_LITERAL, "4294967297", "k1", "k2", "a1"));
+        Assert.assertNotNull("回绕 numkeys 必须拒绝", reply);
+        Assert.assertEquals("ERR lua script is not registered", reply.getError());
+
+        ErrorReply reply2 = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", FORCE_UNLOCK_2KEYS_LITERAL, "4294967298", "k1", "k2", "a1"));
+        Assert.assertNotNull(reply2);
+        Assert.assertEquals("ERR lua script is not registered", reply2.getError());
+    }
+
+    @Test
+    public void canonicalIae_failClosedAtGate() {
+        //reviewer Minor 2：匹配环节抛 IllegalArgumentException（tree-sitter 判合法但规范化扫描器
+        //判未终结字符串的分歧脚本——经 7 组候选实测无法从公开输入构造，见报告 Fix round 1 节）
+        //时，门禁必须转保守拒绝，绝不让异常穿透成连接错误。此处用 stand-in 匹配器模拟分歧抛出，
+        //钉住门禁防线的 fail-closed 行为（match 内部还有同款收口，见 RuleMatcher.match）。
+        RuleMatcher diverged = new RuleMatcher(presetRules()) {
+            @Override
+            public LuaRule match(String script) {
+                throw new IllegalArgumentException("unterminated lua string at 12");
+            }
+        };
+        LuaScriptGate gate = new LuaScriptGate(diverged, new ScriptShaRegistry(64));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", FORCE_UNLOCK_2KEYS_LITERAL, "2", "k1", "k2", "a1"));
+        Assert.assertNotNull("IAE 分歧必须转保守拒绝", reply);
+        Assert.assertEquals("ERR lua script is not registered", reply.getError());
     }
 
     @Test
