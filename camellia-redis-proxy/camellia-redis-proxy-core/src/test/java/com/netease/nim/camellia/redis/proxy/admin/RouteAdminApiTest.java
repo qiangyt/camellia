@@ -4,9 +4,13 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.netease.nim.camellia.core.model.Resource;
+import com.netease.nim.camellia.redis.base.resource.RedissResource;
+import com.netease.nim.camellia.redis.proxy.auth.ClientIdentity;
 import com.netease.nim.camellia.redis.proxy.conf.CamelliaServerProperties;
 import com.netease.nim.camellia.redis.proxy.conf.ServerConf;
 import com.netease.nim.camellia.redis.proxy.upstream.connection.FakeAclRedisServer;
+import com.netease.nim.camellia.redis.proxy.upstream.connection.RedisConnectionAddr;
 import com.netease.nim.camellia.redis.proxy.util.SocketUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -267,8 +271,10 @@ public class RouteAdminApiTest {
         //backendUrl 不是合法的 standalone redis 地址
         String badUrl = "{\"backendUrl\":\"not-a-redis-url\",\"db\":3,"
                 + "\"slotUser\":\"u\",\"slotPassword\":\"p\"}";
-        Assert.assertEquals("backendUrl 非法必须 409", 409,
-                http("PUT", "/admin/routes/slot-409b", badUrl, API_KEY).statusCode());
+        HttpResponse<String> badUrlResp = http("PUT", "/admin/routes/slot-409b", badUrl, API_KEY);
+        Assert.assertEquals("backendUrl 非法必须 409", 409, badUrlResp.statusCode());
+        Assert.assertFalse("409 报文不得回显 backendUrl 原文（可能内嵌凭证）",
+                badUrlResp.body().contains("not-a-redis-url"));
 
         //缺 slotPassword
         String noPass = "{\"backendUrl\":\"redis://127.0.0.1:6379\",\"db\":3,\"slotUser\":\"u\"}";
@@ -349,6 +355,76 @@ public class RouteAdminApiTest {
     }
 
     // ==================================================================================
+    // rediss:// 后端：路由加载直取 StoredRoute 凭证（曾经 Resource 盲转 RedisResource 会 CCE → 500）
+    // ==================================================================================
+
+    @Test
+    public void redissBackend_routeLoads_credentialsReachAuthMap_noCCE() throws Exception {
+        //fake server 是明文，不真起 TLS——建连验证走不通是预期；本用例钉的是：
+        //①buildResource 对 rediss 后端产出 RedissResource（TLS 语义不丢）；
+        //②updateRoute 不再 CCE（凭证直取 StoredRoute，不经过 Resource 反提）；
+        //③slotUser/slotPassword 正确进认证表、路由经 getRouteConfig 进入运行时。
+        RouteStore.StoredRoute route = new RouteStore.StoredRoute(
+                "rediss://127.0.0.1:" + fakeRedis.getPort(), 5,
+                "slot-secure", "slot-pass-secure", HELPER_USER, HELPER_PASS);
+        Resource resource = AdminRouteConfProvider.buildResource(route);
+        Assert.assertTrue("rediss 后端必须产出 RedissResource", resource instanceof RedissResource);
+        RedissResource rediss = (RedissResource) resource;
+        Assert.assertEquals("slot-secure", rediss.getUserName());
+        Assert.assertEquals("slot-pass-secure", rediss.getPassword());
+        Assert.assertEquals(5, rediss.getDb());
+
+        //曾经这里抛 ClassCastException（slotUserOf 盲转 (RedisResource)）→ PUT 500
+        provider.updateRoute("slot-secure", route, resource);
+
+        ClientIdentity identity = provider.auth("slot-secure", "slot-pass-secure");
+        Assert.assertTrue("rediss 路由的 slot 凭证必须命中认证", identity.isPass());
+        Assert.assertEquals("bid 恒为 1", AdminRouteConfProvider.BID, identity.getBid().longValue());
+        Assert.assertEquals("bgroup 必须是 slotId", "slot-secure", identity.getBgroup());
+        Assert.assertEquals("rediss 路由必须经 getRouteConfig 进入运行时", resource.getUrl(),
+                provider.getRouteConfig(AdminRouteConfProvider.BID, "slot-secure"));
+        Assert.assertTrue(provider.isLoaded("slot-secure"));
+
+        //buildAddr 对 rediss 同样正确提取（host/port/db/helper 齐全，供建连验证/探针用）
+        RedisConnectionAddr addr = AdminRouteConfProvider.buildAddr(route);
+        Assert.assertEquals("127.0.0.1", addr.getHost());
+        Assert.assertEquals(fakeRedis.getPort(), addr.getPort());
+        Assert.assertEquals(5, addr.getDb());
+        Assert.assertTrue(addr.hasHelperCredentials());
+        Assert.assertEquals(HELPER_USER, addr.getHelperUserName());
+    }
+
+    // ==================================================================================
+    // 凭证轮换：同 slotId 换密码后旧凭证必须撤销（曾经旧 key 残留在认证表 + map 无界增长）
+    // ==================================================================================
+
+    @Test
+    public void putRotateCredentials_oldAuthRevoked_newAuthWorks() throws Exception {
+        fakeRedis.addUser("slot-rot", "pass-a", set("ping", "get"), set("select"));
+        String bodyA = "{\"backendUrl\":\"redis://127.0.0.1:" + fakeRedis.getPort() + "\",\"db\":3,"
+                + "\"slotUser\":\"slot-rot\",\"slotPassword\":\"pass-a\","
+                + "\"helperUser\":\"" + HELPER_USER + "\",\"helperPassword\":\"" + HELPER_PASS + "\"}";
+        Assert.assertEquals(200, http("PUT", "/admin/routes/slot-rot", bodyA, API_KEY).statusCode());
+        Assert.assertTrue("轮换前旧凭证必须命中", provider.auth("slot-rot", "pass-a").isPass());
+
+        //后端密码先轮换（真实轮换顺序），再 PUT 新凭证
+        fakeRedis.addUser("slot-rot", "pass-b", set("ping", "get"), set("select"));
+        String bodyB = "{\"backendUrl\":\"redis://127.0.0.1:" + fakeRedis.getPort() + "\",\"db\":3,"
+                + "\"slotUser\":\"slot-rot\",\"slotPassword\":\"pass-b\","
+                + "\"helperUser\":\"" + HELPER_USER + "\",\"helperPassword\":\"" + HELPER_PASS + "\"}";
+        Assert.assertEquals(200, http("PUT", "/admin/routes/slot-rot", bodyB, API_KEY).statusCode());
+
+        Assert.assertFalse("轮换后旧凭证必须撤销（不得再命中路由）",
+                provider.auth("slot-rot", "pass-a").isPass());
+        ClientIdentity newIdentity = provider.auth("slot-rot", "pass-b");
+        Assert.assertTrue("新凭证必须命中", newIdentity.isPass());
+        Assert.assertEquals("slot-rot", newIdentity.getBgroup());
+        Assert.assertEquals("删除路由必须 200", 200,
+                http("DELETE", "/admin/routes/slot-rot", null, API_KEY).statusCode());
+        Assert.assertFalse("DELETE 后新凭证也不得再命中", provider.auth("slot-rot", "pass-b").isPass());
+    }
+
+    // ==================================================================================
     // RouteStore 读失败：GET 返回旧配置 + 日志 ERROR（不 500 不清空）
     // ==================================================================================
 
@@ -359,6 +435,16 @@ public class RouteAdminApiTest {
                 + "\"slotUser\":\"slot-rf\",\"slotPassword\":\"slot-pass-rf\","
                 + "\"helperUser\":\"" + HELPER_USER + "\",\"helperPassword\":\"" + HELPER_PASS + "\"}";
         Assert.assertEquals(200, http("PUT", "/admin/routes/slot-rf", body, API_KEY).statusCode());
+
+        //持久化文件必须 0600（创建瞬间即收紧，不留 umask 默认 644 的可读窗口）；非 POSIX fs 跳过
+        try {
+            Set<java.nio.file.attribute.PosixFilePermission> perms =
+                    Files.getPosixFilePermissions(storeDir.resolve("route-slot-rf.properties"));
+            Assert.assertEquals("持久化文件必须是 0600",
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"), perms);
+        } catch (UnsupportedOperationException e) {
+            //expected on non-posix fs
+        }
 
         Logger storeLogger = (Logger) org.slf4j.LoggerFactory.getLogger(RouteStore.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

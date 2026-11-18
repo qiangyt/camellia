@@ -166,9 +166,9 @@ public class RouteAdminHandler extends SimpleChannelInboundHandler<FullHttpReque
             return;
         }
 
-        //③ 触发路由加载（既有 UpstreamRedisClientTemplateFactory 回调路径）
+        //③ 触发路由加载（既有 UpstreamRedisClientTemplateFactory 回调路径；slot 凭证直取 route 原文）
         try {
-            provider.updateRoute(slotId, resource);
+            provider.updateRoute(slotId, route, resource);
         } catch (IllegalArgumentException e) {
             logger.error("[admin-api] route load fail, slotId = {}", slotId, e);
             rollback(slotId, previous);
@@ -202,7 +202,7 @@ public class RouteAdminHandler extends SimpleChannelInboundHandler<FullHttpReque
         try {
             if (previous != null) {
                 store.save(slotId, previous);
-                provider.updateRoute(slotId, AdminRouteConfProvider.buildResource(previous));
+                provider.updateRoute(slotId, previous, AdminRouteConfProvider.buildResource(previous));
             } else {
                 store.delete(slotId);
                 provider.removeRoute(slotId);

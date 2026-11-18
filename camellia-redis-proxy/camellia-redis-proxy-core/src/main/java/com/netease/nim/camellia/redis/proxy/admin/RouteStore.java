@@ -156,13 +156,20 @@ public class RouteStore {
     }
 
     /**
-     * 写单个路由：先写 temp 文件（0600）再原子 rename 到目标文件，成功后才更新内存。
-     * 抛 IOException = 写失败（内存未动，调用方据此回滚上层状态）。
+     * 写单个路由：temp 文件创建即带 0600（不留 umask 默认 644 的中间窗口），写完原子 rename 到目标文件，
+     * 成功后才更新内存。抛 IOException = 写失败（内存未动，调用方据此回滚上层状态）。
      */
     public synchronized void save(String slotId, StoredRoute route) throws IOException {
         checkSlotId(slotId);
         Path target = dir.resolve(FILE_PREFIX + slotId + FILE_SUFFIX);
         Path temp = dir.resolve(FILE_PREFIX + slotId + FILE_SUFFIX + ".tmp");
+        try {
+            createTempFile(temp);
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            //上次写崩残留的 temp：清掉重建（重建时权限即收紧）
+            Files.delete(temp);
+            createTempFile(temp);
+        }
         Properties properties = new Properties();
         properties.setProperty(KEY_BACKEND_URL, route.getBackendUrl());
         properties.setProperty(KEY_DB, String.valueOf(route.getDb()));
@@ -177,12 +184,6 @@ public class RouteStore {
             out.flush();
         }
         try {
-            Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-------"));
-        } catch (Exception e) {
-            //非 POSIX 文件系统没有 0600 可设（如 Windows）：不阻断，权限兜底交给部署面
-            logger.warn("[route-store] set 0600 fail (non-posix fs?), file = {}", temp);
-        }
-        try {
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
             logger.warn("[route-store] atomic move not supported, fallback to plain move, file = {}", target);
@@ -191,6 +192,17 @@ public class RouteStore {
         Map<String, StoredRoute> newMemory = new TreeMap<>(memory);
         newMemory.put(slotId, route);
         this.memory = newMemory;
+    }
+
+    //创建 temp 文件：创建瞬间即 0600（先建后 chmod 会在 umask 默认 644 上留一个可读窗口）。
+    //非 POSIX 文件系统没有 0600 可设（如 Windows）：退 plain 创建，权限兜底交给部署面
+    private static void createTempFile(Path temp) throws IOException {
+        try {
+            Files.createFile(temp, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException | IllegalArgumentException e) {
+            logger.warn("[route-store] posix 0600 not supported (non-posix fs?), plain create, file = {}", temp);
+            Files.createFile(temp);
+        }
     }
 
     /**

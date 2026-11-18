@@ -111,14 +111,22 @@ public class AdminRouteConfProvider extends RouteConfProvider {
      * （UpstreamRedisClientTemplateFactory 在 provider 上注册的 template::update——模板已初始化则热更，
      * 未初始化则首个客户端连接时按新路由懒加载）。
      *
+     * <p>slot 凭证直取 StoredRoute 原文（不经过 Resource 反提——Resource 对 rediss 后端是 RedissResource，
+     * 盲转 RedisResource 会 CCE；凭证反提层既多余又是 bug 源）。凭证轮换语义：先把该 slotId 的旧凭证
+     * 从认证表撤销，再登记新凭证——同 slotId 换密码后旧凭证不能再命中路由，认证表也不会随每次轮换无界增长。
+     *
+     * @param route    路由记录原文（slotUser/slotPassword 权威来源）
+     * @param resource 已由 buildResource 构造好的资源对象（进既有回调路径）
      * @throws IllegalArgumentException 资源表非法（格式/必填校验不过）——PUT 侧据此回滚并返回 409
      */
-    public synchronized void updateRoute(String slotId, Resource resource) {
+    public synchronized void updateRoute(String slotId, RouteStore.StoredRoute route, Resource resource) {
         String url = resource.getUrl();
         //先过一遍资源表校验（invokeUpdateResourceTable 内部同样会校验，这里显式抛出让 409 语义清晰）
         checkResourceTable(ResourceTableUtil.simpleTable(resource));
         routeUrlMap.put(slotId, url);
-        authMap.put(authKey(slotUserOf(resource), slotPasswordOf(resource)), slotId);
+        //凭证轮换：先撤销该 slotId 的旧凭证再登记新的（同 slotId 换密后旧凭证不得残留命中，map 不无界增长）
+        authMap.values().removeIf(v -> v.equals(slotId));
+        authMap.put(authKey(route.getSlotUser(), route.getSlotPassword()), slotId);
         //走既有回调路径（RouteConfProvider 的 updateCallbackMap → template::update）
         invokeUpdateResourceTable(BID, slotId, url);
         loadedUrlMap.put(slotId, url);
@@ -216,23 +224,16 @@ public class AdminRouteConfProvider extends RouteConfProvider {
             if (backend instanceof RedisResource || backend instanceof RedissResource) {
                 return backend;
             }
-            throw new IllegalArgumentException("backendUrl 只支持 redis:// 或 rediss:// 的 standalone 地址, got = " + backendUrl);
+            //错误信息不带 backendUrl 原文——URL 可能内嵌凭证，409 报文回显它就是泄漏
+            throw new IllegalArgumentException("backendUrl 只支持 redis:// 或 rediss:// 的 standalone 地址");
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalArgumentException("backendUrl 非法: " + backendUrl + ", " + e.getMessage(), e);
+            throw new IllegalArgumentException("backendUrl 非法, " + e.getMessage(), e);
         }
     }
 
     private static String authKey(String userName, String password) {
         return userName + "|" + password;
-    }
-
-    private static String slotUserOf(Resource resource) {
-        return ((RedisResource) resource).getUserName();
-    }
-
-    private static String slotPasswordOf(Resource resource) {
-        return ((RedisResource) resource).getPassword();
     }
 }
