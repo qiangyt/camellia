@@ -133,11 +133,15 @@ public class RedisClusterClient implements IUpstreamClient {
     /**
      * 写命令必须路由到master节点（读命令在redis-cluster-slaves资源下可以分摊到slave节点）
      *
-     * @param redisCommand redisCommand
+     * <p>fork 补丁（plan Task 0.4 Step 5，spec §11）：参数从 RedisCommand 枚举改为 Command 实例——
+     * SORT/GEO 带 STORE 的实例被 ns 形态 converter 标记为写命令（{@link Command#isWriteCommand()}），
+     * 也要路由到 master；只看枚举类型会把 STORE 写当只读分摊到 slave。
+     *
+     * @param command 命令实例
      * @return 是否必须路由到master
      */
-    static boolean mustRouteToMaster(RedisCommand redisCommand) {
-        return redisCommand != null && redisCommand.getType() == RedisCommand.Type.WRITE;
+    static boolean mustRouteToMaster(Command command) {
+        return command != null && command.isWriteCommand();
     }
 
 
@@ -1023,7 +1027,7 @@ public class RedisClusterClient implements IUpstreamClient {
     private void simpleIntegerReplyMerge(Command command, RedisConnectionCommandFlusher commandFlusher, CompletableFuture<Reply> future, int db) {
         byte[][] args = command.getObjects();
         //EXISTS等读命令保留主从路由（redis-cluster-slaves资源可以分摊到slave），DEL/UNLINK/TOUCH等写命令必须路由到master
-        boolean routeToMaster = mustRouteToMaster(command.getRedisCommand());
+        boolean routeToMaster = mustRouteToMaster(command);
         List<CompletableFuture<Reply>> futureList = new ArrayList<>();
         for (int i = 1; i < args.length; i++) {
             byte[] key = args[i];

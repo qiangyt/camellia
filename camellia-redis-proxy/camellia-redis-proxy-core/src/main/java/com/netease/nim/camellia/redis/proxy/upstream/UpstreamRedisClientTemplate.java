@@ -236,7 +236,9 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
             }
 
             if (command.getChannelInfo().isInTransaction()) {
-                if (redisCommand.getType() == RedisCommand.Type.WRITE
+                //fork 补丁：写判断走 isWriteCommand——SORT/GEO 的 STORE 变体（被 converter 标记）
+                //也要进 multi-write 重放清单，否则从库缺这条写
+                if (command.isWriteCommand()
                         && redisCommand.getCommandType() != RedisCommand.CommandType.TRANSACTION) {
                     command.getChannelInfo().addInTransactionCommands(command);
                 }
@@ -509,7 +511,9 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                 }
 
                 CompletableFuture<Reply> future = null;
-                if (redisCommand.getType() == RedisCommand.Type.READ) {
+                //fork 补丁（plan Task 0.4 Step 5，spec §11）：读写判断走 command.isWriteCommand()，
+                //SORT/GEO 带 STORE 的实例按写命令选写资源（只看枚举会把 STORE 写发到读资源）
+                if (!command.isWriteCommand()) {
                     Resource resource;
                     List<byte[]> keys = command.getKeys();
                     if (keys.isEmpty()) {
@@ -525,7 +529,7 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                     } else {
                         future = doRead(resource, commandFlusher, command);
                     }
-                } else if (redisCommand.getType() == RedisCommand.Type.WRITE) {
+                } else if (command.isWriteCommand()) {
                     List<Resource> writeResources;
                     List<byte[]> keys = command.getKeys();
                     if (keys.isEmpty()) {
@@ -607,9 +611,12 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                 if (continueOk) continue;
             }
 
-            RedisCommand.Type type = redisCommand.getType();
+            //fork 补丁（plan Task 0.4 Step 5，spec §11）：读写判断走 command.isWriteCommand()——
+            //SORT/GEO 带 STORE 的实例被 converter 标记为写命令，要按写路由（写资源/master），
+            //只看枚举类型会把 STORE 写当只读发到读资源
+            boolean writeCommand = command.isWriteCommand();
             byte[][] args = command.getObjects();
-            if (type == RedisCommand.Type.READ) {
+            if (!writeCommand) {
                 Resource resource;
                 if (redisCommand.getCommandKeyType() == RedisCommand.CommandKeyType.SIMPLE_SINGLE && args.length >= 2) {
                     resource = resourceSelector.getReadResource(args[1]);
@@ -623,7 +630,7 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                 }
                 CompletableFuture<Reply> future = doRead(resource, commandFlusher, command);
                 futureList.add(future);
-            } else if (type == RedisCommand.Type.WRITE) {
+            } else if (writeCommand) {
                 List<Resource> writeResources;
                 if (redisCommand.getCommandKeyType() == RedisCommand.CommandKeyType.SIMPLE_SINGLE && args.length >= 2) {
                     writeResources = resourceSelector.getWriteResources(args[1]);

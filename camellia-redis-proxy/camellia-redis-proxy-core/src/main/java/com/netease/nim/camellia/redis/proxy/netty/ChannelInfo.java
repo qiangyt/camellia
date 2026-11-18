@@ -23,6 +23,7 @@ import io.netty.util.AttributeKey;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -78,6 +79,15 @@ public class ChannelInfo {
     private Command cachedMultiCommand;
 
     private volatile List<Command> cachedCommands;//for transaction commands multi-write
+
+    /**
+     * 事务内全量有序命令记录（fork 补丁，plan Task 0.4 Step 5，spec 定案 31）。
+     * 与上面只记 WRITE、只用于 multi-write 重放的 cachedCommands 不同：本记录读写都记、
+     * 顺序与客户端命令序一致，条目是发送形态深拷贝（见 {@link TransactionRecordEntry}），
+     * 用途是 EXEC 回包到达时按序配对逐项做响应侧转换 + 虚拟占位合成 OK。
+     * 与上游 cachedCommands（重放共享原 Command 实例）刻意分开、互不影响。
+     */
+    private final ArrayDeque<TransactionRecordEntry> transactionRecord = new ArrayDeque<>();
 
     private long lastCommandMoveTime;
 
@@ -234,6 +244,7 @@ public class ChannelInfo {
         commandTaskQueue.clear();
         inSubscribe = false;
         inTransaction = false;
+        clearTransactionRecord();
     }
 
     public ChannelHandlerContext getCtx() {
@@ -384,6 +395,71 @@ public class ChannelInfo {
     public void clearInTransactionCommands() {
         if (cachedCommands == null) return;
         cachedCommands.clear();
+    }
+
+    /**
+     * 记录一条上游已 QUEUED 的真实命令（fork 补丁，spec 定案 31）。
+     * 深拷贝命令参数数组（外层与内层逐层数组拷贝——参数字节内容从不被原位写，改写都是换新数组，
+     * 逐层拷贝保证记录与原 Command 双向隔离：回复链路反向剥原参数不影响记录，EXEC 逐项转换
+     * 用记录也不污染原命令）。拷贝出的 Command 挂在原命令同一个 ChannelInfo 上，
+     * 这样 EXEC 回包时它的 commandContext（bid/bgroup/客户端地址）与请求一致。
+     * 必须在回复侧插件处理之前调用——那一刻参数还是发送形态（物理值）。
+     */
+    public void recordTransactionCommand(Command command) {
+        if (command == null) return;
+        byte[][] objects = command.getObjects();
+        if (objects == null) return;
+        byte[][] objectsCopy = new byte[objects.length][];
+        for (int i = 0; i < objects.length; i++) {
+            byte[] item = objects[i];
+            if (item == null) {
+                objectsCopy[i] = null;
+                continue;
+            }
+            byte[] itemCopy = new byte[item.length];
+            System.arraycopy(item, 0, itemCopy, 0, item.length);
+            objectsCopy[i] = itemCopy;
+        }
+        Command copy = new Command(objectsCopy);
+        copy.setChannelInfo(command.getChannelInfo());
+        synchronized (transactionRecord) {
+            transactionRecord.addLast(new TransactionRecordEntry(copy, false));
+        }
+    }
+
+    /**
+     * 记录一条虚拟占位（fork 补丁，spec 定案 28）：被 proxy 本地拦截、没发上游的事务内命令
+     * （典型：SELECT）。EXEC 回包重整时在该位置合成 +OK。占位登记的拦截入口 Phase 1 由
+     * 安全插件接线，本方法只提供占位登记机制。
+     */
+    public void recordVirtualTransactionCommand() {
+        synchronized (transactionRecord) {
+            transactionRecord.addLast(new TransactionRecordEntry(null, true));
+        }
+    }
+
+    /**
+     * 清空事务记录（MULTI 开始新事务 / DISCARD 放弃 / EXEC 回包处理完毕时调用）。
+     */
+    public void clearTransactionRecord() {
+        synchronized (transactionRecord) {
+            transactionRecord.clear();
+        }
+    }
+
+    /**
+     * 事务记录快照（顺序与客户端命令序一致）。返回的是拷贝列表，遍历期间记录可安全变更。
+     */
+    public List<TransactionRecordEntry> getTransactionRecordSnapshot() {
+        synchronized (transactionRecord) {
+            return new ArrayList<>(transactionRecord);
+        }
+    }
+
+    public int getTransactionRecordSize() {
+        synchronized (transactionRecord) {
+            return transactionRecord.size();
+        }
     }
 
     public void addSubscribeChannels(byte[]...channels) {

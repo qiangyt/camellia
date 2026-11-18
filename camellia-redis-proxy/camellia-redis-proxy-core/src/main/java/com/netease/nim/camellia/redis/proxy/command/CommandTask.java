@@ -36,6 +36,13 @@ public class CommandTask {
 
     public RouteRewriteResult replyCompleted(Reply reply, boolean fromPlugin, boolean supportRedirect) {
         try {
+            //fork 补丁（plan Task 0.4 Step 5，spec 定案 28/31）：事务回包处理——QUEUED 记录/
+            //MULTI/DISCARD 清理/EXEC 回包按事务记录重整（虚拟占位合成 OK + 逐项响应侧转换）。
+            //必须在插件回复处理之前：QUEUED 记录要抢在回复链路把原命令参数反向剥回逻辑值之前
+            //深拷贝；EXEC 重整后插件链（含 converter）看到的是补齐虚拟占位后的完整回复数组。
+            if (!fromPlugin) {
+                reply = TransactionUtils.onCommandReply(command, reply);
+            }
             if (plugins != null && !plugins.isEmpty()) {
                 ProxyReply proxyReply = new ProxyReply(command, reply, fromPlugin, supportRedirect);
                 for (ProxyPlugin plugin : plugins) {

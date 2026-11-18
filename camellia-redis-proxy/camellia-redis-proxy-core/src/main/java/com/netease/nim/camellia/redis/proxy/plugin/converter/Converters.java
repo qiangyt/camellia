@@ -113,11 +113,149 @@ public class Converters {
         }
     }
 
+    /**
+     * SORT/SORT_RO 参数改写（fork 补丁，plan Task 0.4 Step 5，spec §11 ns 列）：
+     * <ul>
+     *   <li>源 key（objects[1]）整体转换；</li>
+     *   <li>{@code BY nosort} 与 {@code GET #} 原样返回原实例（nosort 关闭排序参照、# 取元素
+     *       本身，都不是 key 语义）；</li>
+     *   <li>{@code pattern->field} 只转换 {@code ->} 前 key pattern 段，field 段逐字节不动
+     *       （field 是 hash 字段名，不是 key）；</li>
+     *   <li>其余 BY/GET pattern 整体转换；</li>
+     *   <li>STORE 目标 key 整体转换，并在请求侧（convert=true）置写标记——STORE 使命令从读
+     *       变读写，路由/传播按写命令处理（{@link Command#isWriteCommand()}）；SORT_RO 语法上
+     *       无 STORE（spec §11「_RO 无 STORE」），不处理 STORE 关键字、不置写标记。</li>
+     * </ul>
+     * convert=false（回复侧）按同样规则反向剥，把参数还原为逻辑值。LIMIT/ASC/DESC/ALPHA 等
+     * 其余参数不碰。
+     */
+    private void sortConvert(RedisCommand redisCommand, CommandContext commandContext, Command command, boolean convert) {
+        byte[][] objects = command.getObjects();
+        if (objects.length < 2) {
+            return;
+        }
+        objects[1] = convert(commandContext, redisCommand, objects[1], convert);
+        boolean hasStore = false;
+        for (int i = 2; i < objects.length; i++) {
+            String arg = Utils.bytesToString(objects[i]);
+            if ("BY".equalsIgnoreCase(arg) || "GET".equalsIgnoreCase(arg)) {
+                if (i + 1 < objects.length) {
+                    objects[i + 1] = convertPatternArg(commandContext, redisCommand, objects[i + 1], convert);
+                }
+                i++;
+            } else if ("STORE".equalsIgnoreCase(arg) && redisCommand == RedisCommand.SORT) {
+                if (i + 1 < objects.length) {
+                    byte[] originalTarget = objects[i + 1];
+                    byte[] convertedTarget = convert(commandContext, redisCommand, originalTarget, convert);
+                    objects[i + 1] = convertedTarget;
+                    //只有目标真的被改写才算 STORE 生效（channel-only 形态对 key 无操作——
+                    //spec 定案 26 边界：不改写也不置写标记，路由语义维持上游原样）
+                    if (convertedTarget != originalTarget) {
+                        hasStore = true;
+                    }
+                }
+                i++;
+            }
+        }
+        if (hasStore && convert) {
+            command.markWriteCommand();
+        }
+    }
+
+    /**
+     * SORT 的单个 BY/GET pattern 参数转换（fork 补丁）：{@code #} 与 {@code nosort} 原实例返回；
+     * 含 {@code ->} 时只转换前段 key pattern（字节级定位 ASCII "-"+">"），field 段原样拼接；
+     * 其余整体转换。
+     */
+    private byte[] convertPatternArg(CommandContext commandContext, RedisCommand redisCommand, byte[] pattern, boolean convert) {
+        //"#"（GET 取元素本身）不是 key 语义，原样
+        if (pattern.length == 1 && pattern[0] == '#') {
+            return pattern;
+        }
+        //"nosort"（BY 关闭排序参照）不是 key 语义，原样
+        if ("nosort".equalsIgnoreCase(Utils.bytesToString(pattern))) {
+            return pattern;
+        }
+        int arrowIndex = -1;
+        for (int i = 0; i < pattern.length - 1; i++) {
+            if (pattern[i] == '-' && pattern[i + 1] == '>') {
+                arrowIndex = i;
+                break;
+            }
+        }
+        if (arrowIndex < 0) {
+            return convert(commandContext, redisCommand, pattern, convert);
+        }
+        byte[] keyPattern = new byte[arrowIndex];
+        System.arraycopy(pattern, 0, keyPattern, 0, arrowIndex);
+        int fieldLength = pattern.length - arrowIndex - 2;
+        byte[] field = new byte[fieldLength];
+        System.arraycopy(pattern, arrowIndex + 2, field, 0, fieldLength);
+        byte[] convertedKeyPattern = convert(commandContext, redisCommand, keyPattern, convert);
+        if (convertedKeyPattern == keyPattern) {
+            //converter 对 key 段无操作（channel-only 形态对族外命令返回原实例，spec 定案 26）：
+            //整段原实例返回，零痕迹（不重建数组）
+            return pattern;
+        }
+        byte[] result = new byte[convertedKeyPattern.length + 2 + fieldLength];
+        System.arraycopy(convertedKeyPattern, 0, result, 0, convertedKeyPattern.length);
+        result[convertedKeyPattern.length] = '-';
+        result[convertedKeyPattern.length + 1] = '>';
+        System.arraycopy(field, 0, result, convertedKeyPattern.length + 2, fieldLength);
+        return result;
+    }
+
+    /**
+     * GEORADIUS/GEORADIUS_RO/GEORADIUSBYMEMBER/GEORADIUSBYMEMBER_RO 参数改写（fork 补丁，
+     * plan Task 0.4 Step 5，spec §11 ns 列）：源 key（objects[1]）整体转换；
+     * 非只读变体的 {@code STORE}/{@code STOREDIST} 目标 key 整体转换并在请求侧置写标记
+     * （dist 存储也是写）；_RO 变体语法上无 STORE（spec §11「_RO 无 STORE」）不处理。
+     * WITHCOORD/WITHDIST/WITHHASH/COUNT/ASC/DESC 与距离单位参数不碰。
+     */
+    private void geoRadiusConvert(RedisCommand redisCommand, CommandContext commandContext, Command command, boolean convert) {
+        byte[][] objects = command.getObjects();
+        if (objects.length < 2) {
+            return;
+        }
+        objects[1] = convert(commandContext, redisCommand, objects[1], convert);
+        if (redisCommand == RedisCommand.GEORADIUS_RO || redisCommand == RedisCommand.GEORADIUSBYMEMBER_RO) {
+            return;
+        }
+        boolean hasStore = false;
+        for (int i = 2; i < objects.length; i++) {
+            String arg = Utils.bytesToString(objects[i]);
+            if ("STORE".equalsIgnoreCase(arg) || "STOREDIST".equalsIgnoreCase(arg)) {
+                if (i + 1 < objects.length) {
+                    byte[] originalTarget = objects[i + 1];
+                    byte[] convertedTarget = convert(commandContext, redisCommand, originalTarget, convert);
+                    objects[i + 1] = convertedTarget;
+                    //只有目标真的被改写才算 STORE 生效（channel-only 形态对 key 无操作——
+                    //spec 定案 26 边界：不改写也不置写标记，路由语义维持上游原样）
+                    if (convertedTarget != originalTarget) {
+                        hasStore = true;
+                    }
+                }
+                i++;
+            }
+        }
+        if (hasStore && convert) {
+            command.markWriteCommand();
+        }
+    }
+
     private void keyConvert(RedisCommand redisCommand, CommandContext commandContext, Command command, boolean convert) {
         if (keyConverter == null) return;
         byte[][] objects = command.getObjects();
         RedisCommand.CommandKeyType commandKeyType = redisCommand.getCommandKeyType();
-        if (commandKeyType == RedisCommand.CommandKeyType.SIMPLE_SINGLE) {
+        if (redisCommand == RedisCommand.SORT || redisCommand == RedisCommand.SORT_RO) {
+            //fork 补丁（plan Task 0.4 Step 5，spec §11）：SORT 的 BY/GET pattern 与 STORE 目标
+            //也是 key 语义参数，SIMPLE_SINGLE 分支只覆盖源 key，走专分支
+            sortConvert(redisCommand, commandContext, command, convert);
+        } else if (redisCommand == RedisCommand.GEORADIUS || redisCommand == RedisCommand.GEORADIUS_RO
+                || redisCommand == RedisCommand.GEORADIUSBYMEMBER || redisCommand == RedisCommand.GEORADIUSBYMEMBER_RO) {
+            //fork 补丁（spec §11）：GEORADIUS/GEORADIUSBYMEMBER 的 STORE/STOREDIST 目标 key 同款
+            geoRadiusConvert(redisCommand, commandContext, command, convert);
+        } else if (commandKeyType == RedisCommand.CommandKeyType.SIMPLE_SINGLE) {
             if (objects.length >= 2) {
                 byte[] convertedKey = convert(commandContext, redisCommand, objects[1], convert);
                 objects[1] = convertedKey;
@@ -383,6 +521,32 @@ public class Converters {
                 Reply[] replies = ((MultiBulkReply) reply).getReplies();
                 if (replies != null && replies.length >= 2) {
                     reverseConvertKey(redisCommand, commandContext, replies[0]);
+                }
+            }
+        } else if (redisCommand == RedisCommand.XREAD || redisCommand == RedisCommand.XREADGROUP) {
+            //fork 补丁（plan Task 0.4 Step 5，spec §11）：XREAD/XREADGROUP 响应剥 stream 名前缀。
+            //回复形态：[ [streamName, entries], ... ]——每个 stream 一个二元组，首元素是 stream 名
+            //（BulkReply）。请求侧 keyConvert 的 XREAD/XREADGROUP 分支只改请求参数，
+            //响应里回显的 stream 名原样透传会把物理前缀带给客户端，这里按请求侧同款
+            //reverseConvert 原位剥回（含 EXEC 嵌套：EXEC 逐项转换复用本方法）。
+            if (reply instanceof MultiBulkReply) {
+                Reply[] replies = ((MultiBulkReply) reply).getReplies();
+                if (replies != null) {
+                    for (Reply streamReply : replies) {
+                        if (!(streamReply instanceof MultiBulkReply)) {
+                            continue;
+                        }
+                        Reply[] streamPair = ((MultiBulkReply) streamReply).getReplies();
+                        if (streamPair == null || streamPair.length != 2 || !(streamPair[0] instanceof BulkReply)) {
+                            continue;
+                        }
+                        byte[] raw = ((BulkReply) streamPair[0]).getRaw();
+                        if (raw == null) {
+                            continue;
+                        }
+                        byte[] converted = keyConverter.reverseConvert(commandContext, redisCommand, raw);
+                        ((BulkReply) streamPair[0]).updateRaw(converted);
+                    }
                 }
             }
         } else if (redisCommand == RedisCommand.SUBSCRIBE || redisCommand == RedisCommand.PSUBSCRIBE

@@ -71,9 +71,9 @@ public class MultiWriteProxyPlugin implements ProxyPlugin {
             if (redisCommand.getSupportType() != RedisCommand.CommandSupportType.FULL_SUPPORT) {
                 return ProxyPluginResponse.SUCCESS;
             }
-            //只处理写命令
-            RedisCommand.Type type = redisCommand.getType();
-            if (type != RedisCommand.Type.WRITE) {
+            //只处理写命令（fork 补丁：走 isWriteCommand——SORT/GEO 的 STORE 变体被 converter
+            //标记为写命令，也要进双写；只看枚举会漏掉这条写）
+            if (!command.isWriteCommand()) {
                 return ProxyPluginResponse.SUCCESS;
             }
             //阻塞性命令不支持

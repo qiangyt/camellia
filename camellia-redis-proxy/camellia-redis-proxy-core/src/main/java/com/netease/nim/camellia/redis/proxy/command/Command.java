@@ -23,6 +23,13 @@ public class Command {
     private CommandContext commandContext;
     private long startNanoTime = -1;
     private HttpCommandTask httpCommandTask;
+    /**
+     * 写标记覆盖（fork 补丁，plan Task 0.4 Step 5，spec §11）：SORT/SORT_RO 带 STORE、
+     * GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST 时，ns 形态 converter 改写 STORE 目标 key
+     * 的同时置位——命令从 READ 变读写，路由/传播按写命令处理（防 STORE 写被当只读发到 slave）。
+     * channel-only converter 形态不发生改写、也不会置位（spec 定案 26 边界）。
+     */
+    private boolean writeCommand = false;
 
     public Command(byte[][] objects) {
         this.objects = objects;
@@ -119,6 +126,27 @@ public class Command {
         }
         hasCheckBlocking = true;
         return this.blocking;
+    }
+
+    /**
+     * ns 形态 converter 对 SORT/GEO 的 STORE 目标 key 改写成功时调用（fork 补丁）：
+     * 把本命令实例标记为写命令。只影响本命令实例，不改 RedisCommand 枚举的全局定义。
+     */
+    public void markWriteCommand() {
+        this.writeCommand = true;
+    }
+
+    /**
+     * 本命令是否按写命令处理（fork 补丁）：带写标记（SORT/GEO 的 STORE 变体）为写，
+     * 否则回落到 RedisCommand 枚举的类型定义。路由/传播侧的读写判断应走本方法而不是直接读
+     * {@code redisCommand.getType()}，否则 STORE 写会被当只读处理。
+     */
+    public boolean isWriteCommand() {
+        if (writeCommand) {
+            return true;
+        }
+        RedisCommand redisCommand = getRedisCommand();
+        return redisCommand != null && redisCommand.getType() == RedisCommand.Type.WRITE;
     }
 
     public ChannelInfo getChannelInfo() {

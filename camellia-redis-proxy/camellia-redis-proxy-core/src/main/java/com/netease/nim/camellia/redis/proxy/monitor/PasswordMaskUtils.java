@@ -8,11 +8,14 @@ import com.netease.nim.camellia.redis.base.resource.RedissResource;
 import com.netease.nim.camellia.redis.base.resource.RedisResource;
 import com.netease.nim.camellia.redis.base.resource.RedisSentinelResource;
 import com.netease.nim.camellia.redis.base.resource.RedisSentinelSlavesResource;
+import com.netease.nim.camellia.redis.proxy.command.Command;
 import com.netease.nim.camellia.redis.proxy.conf.Constants;
 import com.netease.nim.camellia.redis.proxy.conf.ProxyDynamicConf;
+import com.netease.nim.camellia.redis.proxy.enums.RedisCommand;
 import com.netease.nim.camellia.redis.proxy.upstream.connection.RedisConnectionAddr;
 import com.netease.nim.camellia.redis.base.resource.RedisResourceUtil;
 import com.netease.nim.camellia.redis.proxy.util.ExecutorUtils;
+import com.netease.nim.camellia.redis.proxy.util.Utils;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -185,5 +188,57 @@ public class PasswordMaskUtils {
             builder.append("*");
         }
         return builder.toString();
+    }
+
+    /**
+     * 客户端命令的日志脱敏形态（fork 补丁，plan Task 0.4 Step 5，spec 定案 36）：
+     * 把命令参数拼成空格分隔的日志串，其中 AUTH/HELLO 的密码参数置换为固定 {@code *****}。
+     * 调用点是 CommandsRouter.route 的 debug 日志拼装——那里把整条命令的参数原样打进日志，
+     * AUTH/HELLO 的密码会跟着泄漏（上游 1.4.3 现状；上游侧 receive/send 日志只打命令名，无泄漏）。
+     * 只动日志形态，不改命令对象本身（返回的是新拼的字符串，参数数组零改动）。
+     *
+     * <p>遮蔽规则（与 auth 包的解析逐条对齐）：AUTH 恒遮最后一个参数（单参数形态
+     * {@code AUTH password}、双参数形态 {@code AUTH username password}）；HELLO 遮 AUTH 关键字
+     * 后第二个位置的参数（HelloCommandUtil 同款下标关系：objects[i]="AUTH" 时
+     * password=objects[i+2]）；其余命令（含参数里碰巧出现 "AUTH" 字样的非 AUTH/HELLO 命令）
+     * 一律不遮——密码面只在 AUTH/HELLO 两条命令上。
+     */
+    public static String maskCommand(Command command) {
+        byte[][] objects = command.getObjects();
+        if (objects == null || objects.length == 0) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < objects.length; i++) {
+            if (i > 0) {
+                builder.append(" ");
+            }
+            if (isPasswordArg(command.getRedisCommand(), objects, i)) {
+                builder.append("*****");
+            } else {
+                builder.append(Utils.bytesToString(objects[i]));
+            }
+        }
+        return builder.toString();
+    }
+
+    /**
+     * 判断第 i 个参数是否是密码参数（规则见 {@link #maskCommand} 的 javadoc）。
+     */
+    private static boolean isPasswordArg(RedisCommand redisCommand, byte[][] objects, int i) {
+        if (i == 0 || redisCommand == null) {
+            return false;
+        }
+        //AUTH：最后一个参数是密码（单参数形态 AUTH password、双参数形态 AUTH username password，
+        //与 DefaultSentinelModeProcessor 的解析下标一致）；超过两个参数是非法语法，遮最后一个保底
+        if (redisCommand == RedisCommand.AUTH) {
+            return i == objects.length - 1;
+        }
+        //HELLO：objects[i]="AUTH" 时 username=objects[i+1]、password=objects[i+2]
+        //（HelloCommandUtil 同款下标关系）
+        if (redisCommand == RedisCommand.HELLO) {
+            return i >= 3 && Utils.bytesToString(objects[i - 2]).equalsIgnoreCase("AUTH");
+        }
+        return false;
     }
 }

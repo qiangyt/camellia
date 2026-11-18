@@ -16,6 +16,7 @@ import com.netease.nim.camellia.redis.proxy.upstream.connection.RedisConnectionH
 import com.netease.nim.camellia.redis.proxy.info.ProxyInfoUtils;
 import com.netease.nim.camellia.redis.proxy.enums.RedisCommand;
 import com.netease.nim.camellia.redis.proxy.monitor.ChannelMonitor;
+import com.netease.nim.camellia.redis.proxy.monitor.PasswordMaskUtils;
 import com.netease.nim.camellia.redis.proxy.netty.ChannelInfo;
 import com.netease.nim.camellia.redis.proxy.util.ErrorLogCollector;
 import com.netease.nim.camellia.redis.proxy.util.ExecutorUtils;
@@ -80,17 +81,11 @@ public class CommandsRouter {
             CommandTaskQueue taskQueue = channelInfo.getCommandTaskQueue();
 
             if (logger.isDebugEnabled()) {
+                //fork 补丁（plan Task 0.4 Step 5，spec 定案 36）：经 PasswordMaskUtils.maskCommand
+                //拼装，AUTH/HELLO 的密码参数在日志里置换为 *****，其余命令原样
                 List<String> loggerCommands = new ArrayList<>(commands.size());
                 for (Command command : commands) {
-                    byte[][] objects = command.getObjects();
-                    StringBuilder builder = new StringBuilder();
-                    for (byte[] object : objects) {
-                        builder.append(Utils.bytesToString(object)).append(" ");
-                    }
-                    if (builder.length() > 1) {
-                        builder.deleteCharAt(builder.length() - 1);
-                    }
-                    loggerCommands.add(builder.toString());
+                    loggerCommands.add(PasswordMaskUtils.maskCommand(command));
                 }
                 logger.debug("receive commands, commands.size = {}, consid = {}, commands = {}",
                         commands.size(), taskQueue.getChannelInfo().getConsid(), loggerCommands);

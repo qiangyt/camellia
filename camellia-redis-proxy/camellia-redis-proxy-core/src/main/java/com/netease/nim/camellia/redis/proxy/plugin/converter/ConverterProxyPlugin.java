@@ -2,6 +2,7 @@ package com.netease.nim.camellia.redis.proxy.plugin.converter;
 
 import com.netease.nim.camellia.redis.proxy.command.Command;
 import com.netease.nim.camellia.redis.proxy.command.CommandContext;
+import com.netease.nim.camellia.redis.proxy.command.TransactionUtils;
 import com.netease.nim.camellia.redis.proxy.enums.RedisCommand;
 import com.netease.nim.camellia.redis.proxy.plugin.*;
 import com.netease.nim.camellia.redis.proxy.upstream.utils.PubSubUtils;
@@ -48,6 +49,12 @@ public class ConverterProxyPlugin implements ProxyPlugin {
             converterConfig.setListConverter(listConverter);
         }
         converters = new Converters(converterConfig);
+        //fork 补丁（plan Task 0.4 Step 5，spec 定案 31）：向事务回包链路注册 EXEC 逐项转换器——
+        //EXEC 回包的每个真实命令条目的回复项，用该条目的发送形态深拷贝驱动 Converters.convertReply
+        //做响应侧转换（KEYS/SCAN 列表剥前缀、XREAD/XREADGROUP stream 名剥前缀等）。
+        //核心链路（TransactionUtils）只认接口，装了本插件才有转换实体——见 TransactionUtils javadoc。
+        TransactionUtils.registerReplyItemTransformer(
+                (recordedCommand, itemReply) -> converters.convertReply(recordedCommand, itemReply));
     }
 
     @Override
