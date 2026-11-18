@@ -183,6 +183,61 @@ public class TwoPhaseAuthTest {
         Assert.assertEquals(5, swapped.getDb());
     }
 
+    @Test
+    public void redLine_hubDriven_wireSelectsRouteDb_notClientDb() throws Exception {
+        //红线贯穿测试（拼上"addr 不换 addr"与"wire SELECT 3"两段之间的缝）：
+        //客户端 channelInfo db=5、路由 db=3 的完整链路 =
+        //  getAddr(5) 恒返回路由 addr（db=3，前一段已有单测）
+        //  → RedisConnectionHub 建连时把 addr.getDb() 拷进 RedisConnectionConfig.db（config.db==3，与客户端 db=5 无关）
+        //  → 建连初始化在 wire 上执行 SELECT 3（本用例断言）。
+        //走真实 RedisConnectionHub 驱动建连，确保中间的 addr→config 拷贝缝真实发生而非模拟。
+        FakeAclRedisServer server = new FakeAclRedisServer();
+        try {
+            server.addUser(HELPER_USER, HELPER_PASS, set("ping", "select"), set());
+            server.addUser(SLOT_USER, SLOT_PASS, set("ping", "get", "set", "select"), set("select"));
+
+            //路由 addr：helper 凭证 + 路由固定 db=3
+            RedisConnectionAddr base = new RedisConnectionAddr("127.0.0.1", server.getPort(),
+                    SLOT_USER, SLOT_PASS, false, 3, true, HELPER_USER, HELPER_PASS);
+            AbstractSimpleRedisClient client = stubClient(base);
+            //客户端执行过 SELECT 5（channelInfo db=5），拿到的必须是路由 addr
+            RedisConnectionAddr routed = client.getAddr(5);
+            Assert.assertSame("客户端 db=5 不许换 addr（红线前半段）", base, routed);
+
+            //hub 是模块内单例，测试 JVM 里初始化一次（依赖 ProxyDynamicConf，已在 beforeClass 里就绪）
+            RedisConnectionHub.getInstance().init();
+            RedisConnection connection = RedisConnectionHub.getInstance().get(null, null, routed);
+            Assert.assertNotNull("hub 应能用路由 addr 建连", connection);
+            try {
+                awaitStatusAssert(connection, RedisConnectionStatus.VALID, 10000,
+                        "hub 驱动建连应完成两阶段认证初始化", server);
+
+                //wire 上必须 SELECT 3（路由固定 db），绝不 SELECT 5（客户端 db）——红线后半段
+                FakeAclRedisServer.RecordedCommand c1 = server.awaitCommand(1000);
+                Assert.assertEquals("第一步 AUTH helper", "AUTH", c1.getName());
+                Assert.assertEquals(Arrays.asList(HELPER_USER, HELPER_PASS), c1.getArgs());
+
+                server.awaitCommand(1000);//PING
+
+                FakeAclRedisServer.RecordedCommand c3 = server.awaitCommand(1000);
+                Assert.assertEquals("SELECT", c3.getName());
+                Assert.assertEquals("wire 上的 SELECT 必须是路由固定 db=3，绝不是客户端 db=5（红线后半段）", "3", c3.getArgs().get(0));
+                Assert.assertEquals("SELECT 必须由 helper 身份执行", HELPER_USER, c3.getUser());
+
+                FakeAclRedisServer.RecordedCommand c4 = server.awaitCommand(1000);
+                Assert.assertEquals("最后一步 AUTH slot 用户", "AUTH", c4.getName());
+                Assert.assertEquals(Arrays.asList(SLOT_USER, SLOT_PASS), c4.getArgs());
+
+                Assert.assertNull("初始化不应发出序列之外的额外命令", server.awaitCommand(300));
+                Assert.assertEquals("上游最终停在路由固定 db=3", 3, server.getCurrentDbOfLastConnection());
+            } finally {
+                connection.stop();
+            }
+        } finally {
+            server.stop();
+        }
+    }
+
     // ==================================================================================
     // helper 密码错误：初始化必须失败，且绝不悄悄降级成单阶段
     // ==================================================================================
@@ -325,6 +380,27 @@ public class TwoPhaseAuthTest {
         } catch (IllegalArgumentException expected) {
             //expected
         }
+    }
+
+    @Test
+    public void addrHelperCredentials_slotPasswordRequired() {
+        //helper 模式下业务用户密码为空时，建连最后的 AUTH(slot) 会因无密码静默跳过，
+        //连接保持 helper 身份进入服务（禁止的静默降级），构造时必须直接报错
+        try {
+            new RedisConnectionAddr("127.0.0.1", 6379, SLOT_USER, null, false, 3, true, HELPER_USER, HELPER_PASS);
+            Assert.fail("helper 模式 + 业务用户密码为空必须抛 IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            //expected
+        }
+        try {
+            new RedisConnectionAddr("/tmp/redis.sock", SLOT_USER, null, false, 3, true, HELPER_USER, HELPER_PASS);
+            Assert.fail("uds 形态下 helper 模式 + 业务用户密码为空同样必须抛 IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            //expected
+        }
+        //对照：无 helper 模式时业务用户密码为空仍是合法形态（等价匿名，走原路径不发 AUTH）
+        RedisConnectionAddr noHelperNoPassword = new RedisConnectionAddr("127.0.0.1", 6379, SLOT_USER, null, false, 3, true);
+        Assert.assertFalse(noHelperNoPassword.hasHelperCredentials());
     }
 
     // ==================================================================================

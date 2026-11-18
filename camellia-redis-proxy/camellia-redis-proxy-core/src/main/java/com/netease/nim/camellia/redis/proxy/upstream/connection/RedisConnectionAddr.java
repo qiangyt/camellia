@@ -19,7 +19,10 @@ public class RedisConnectionAddr {
     //两阶段认证的辅助用户凭证（kailash 固定 db 场景专用，普通场景为 null）：
     //建连时先用 helper 用户 AUTH -> PING -> SELECT(路由固定 db)，再 AUTH 业务用户。
     //两个字段要么都为 null（走原来的单阶段认证），要么都不为 null（启用两阶段认证），
-    //只配一个属于配置错误，在构造时直接报错，不允许静默降级成单阶段
+    //只配一个属于配置错误，在构造时直接报错，不允许静默降级成单阶段。
+    //【留痕/划界】本字段只是两阶段认证的传输层能力；生产启用入口 = 管理 API 的内部路由存储写入侧
+    //（Task 0.3 的 RedisResourceUtil/RedisStandaloneClient 接线，把 helper 凭证写进 addr），
+    //当前（Task 0.2）只有测试直构造带字段的 addr，资源解析链尚未接线。
     private final String helperUserName;
     private final String helperPassword;
 
@@ -81,6 +84,11 @@ public class RedisConnectionAddr {
         this.db = db;
         if ((helperUserName == null) != (helperPassword == null)) {
             throw new IllegalArgumentException("helperUserName 与 helperPassword 必须同时设置或同时为空, helperUserName = " + helperUserName);
+        }
+        //两阶段认证开启时业务用户密码必须存在：否则建连最后的 AUTH(slot) 会因无密码静默跳过，
+        //连接保持 helper 身份进入服务，属于禁止的静默降级，这里直接报错
+        if (helperUserName != null && password == null) {
+            throw new IllegalArgumentException("两阶段认证模式下业务用户密码不能为空（否则 AUTH(slot) 会静默跳过）, host = " + host + ", port = " + port);
         }
         this.helperUserName = helperUserName;
         this.helperPassword = helperPassword;
