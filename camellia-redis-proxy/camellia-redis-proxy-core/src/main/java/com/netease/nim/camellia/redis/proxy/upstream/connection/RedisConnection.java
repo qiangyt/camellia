@@ -53,6 +53,10 @@ public class RedisConnection {
     private final String udsPath;
     private final String userName;
     private final String password;
+    //两阶段认证的辅助用户凭证（kailash 固定 db 场景专用，普通场景为 null）：
+    //非 null 时建连顺序 = AUTH(helper) -> PING -> SELECT(路由固定 db) -> AUTH(slot 用户)
+    private final String helperUserName;
+    private final String helperPassword;
     private final int db;
 
     private final EventLoop eventLoop;
@@ -88,11 +92,15 @@ public class RedisConnection {
         this.udsPath = config.getUdsPath();
         this.userName = config.getUserName();
         this.password = config.getPassword();
+        this.helperUserName = config.getHelperUserName();
+        this.helperPassword = config.getHelperPassword();
         this.db = config.getDb();
         if (host != null && port > 0) {
-            this.addr = new RedisConnectionAddr(host, port, userName, password, config.isReadonly(), config.getDb(), false);
+            this.addr = new RedisConnectionAddr(host, port, userName, password, config.isReadonly(), config.getDb(), false,
+                    config.getHelperUserName(), config.getHelperPassword());
         } else {
-            this.addr = new RedisConnectionAddr(udsPath, userName, password, config.isReadonly(), config.getDb(), false);
+            this.addr = new RedisConnectionAddr(udsPath, userName, password, config.isReadonly(), config.getDb(), false,
+                    config.getHelperUserName(), config.getHelperPassword());
         }
         this.eventLoop = config.getEventLoop();
         this.commandPackRecycler = new CommandPackRecycler(eventLoop);
@@ -409,12 +417,23 @@ public class RedisConnection {
     //初始化
     private void initialize() {
         try {
-            //1、auth
-            auth();
-            //2、ping
-            ping(connectTimeoutMillis, true);
-            //3、select db
-            selectDB();
+            if (helperUserName != null && helperPassword != null) {
+                //两阶段认证（kailash 固定 db 场景）：slot 业务用户的 ACL 禁了 select，SELECT 只能由辅助用户执行。
+                //顺序固定：AUTH(helper) -> PING -> SELECT(路由固定 db) -> AUTH(slot 用户)。
+                //PING 用 helper 身份发（helper 必须有 +ping，发不出来说明 helper 权限不完整，初始化直接失败）；
+                //SELECT 的 db 只取路由固定值（helper 模式下客户端 db 不参与上游路由，见 AbstractSimpleRedisClient#getAddr(int)）
+                auth(helperUserName, helperPassword, "helper");
+                ping(connectTimeoutMillis, true);
+                selectDB();
+                auth(userName, password, "slot");
+            } else {
+                //1、auth
+                auth(userName, password, null);
+                //2、ping
+                ping(connectTimeoutMillis, true);
+                //3、select db
+                selectDB();
+            }
             //4、readonly
             sendReadonlyCommand();
             //5、schedule
@@ -595,7 +614,8 @@ public class RedisConnection {
         return completableFuture;
     }
 
-    //发送SELECT命令
+    //发送SELECT命令（db 取建连配置里的路由固定 db，即资源 url 里的 db；
+    //两阶段认证场景下该值绝不取客户端当前 db——helper 模式的 addr 恒为路由 addr，见 AbstractSimpleRedisClient#getAddr(int)）
     private void selectDB() {
         if (config.getDb() == 0) return;
         try {
@@ -672,9 +692,11 @@ public class RedisConnection {
     }
 
     //发送AUTH命令，并检查回包
-    private void auth() {
+    //role 仅用于日志区分（两阶段认证时先后发 helper/slot 两次 AUTH，单阶段时为 null）
+    private void auth(String userName, String password, String role) {
         if (password != null) {
-            logger.info("{} need password, send `AUTH` command", connectionName);
+            String roleDesc = role == null ? "" : "[" + role + "] ";
+            logger.info("{} need password, send `AUTH` command {}", connectionName, roleDesc);
             CompletableFuture<Reply> future = new CompletableFuture<>();
             if (userName == null) {
                 sendCommandDirect(new Command(new byte[][]{RedisCommand.AUTH.raw(), Utils.stringToBytes(password)}), future);
@@ -691,15 +713,15 @@ public class RedisConnection {
             if (reply instanceof StatusReply) {
                 if (((StatusReply) reply).getStatus().equalsIgnoreCase(StatusReply.OK.getStatus())) {
                     if (logger.isInfoEnabled()) {
-                        logger.info("{} send `AUTH` command success", connectionName);
+                        logger.info("{} send `AUTH` command success {}", connectionName, roleDesc);
                     }
                     return;
                 }
             } else if (reply instanceof ErrorReply) {
-                logger.error("{} send `AUTH` command error, reply = {}", connectionName, ((ErrorReply) reply).getError());
+                logger.error("{} send `AUTH` command error {}, reply = {}", connectionName, roleDesc, ((ErrorReply) reply).getError());
                 throw new CamelliaRedisException("auth fail");
             }
-            logger.error("{} send `AUTH` command fail, reply = {}", connectionName, reply);
+            logger.error("{} send `AUTH` command fail {}, reply = {}", connectionName, roleDesc, reply);
             throw new CamelliaRedisException("auth fail");
         }
     }

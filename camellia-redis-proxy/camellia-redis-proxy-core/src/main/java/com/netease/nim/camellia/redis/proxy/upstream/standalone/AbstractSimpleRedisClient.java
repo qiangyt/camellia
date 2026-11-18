@@ -57,6 +57,9 @@ public abstract class AbstractSimpleRedisClient implements IUpstreamClient {
      * get addr with db
      * <p>
      * db小于0（client没有执行过select）或者db和资源url里配置的db一致时，返回资源url里配置的addr，否则返回db对应的addr
+     * <p>
+     * 两阶段认证（addr 带辅助用户凭证）时恒返回资源 addr：上游连接固定落在路由 db（SELECT 由辅助用户在建连时执行），
+     * 客户端 db 不参与上游路由——SELECT db 绝不取客户端当前 db，客户端执行过 select 也不换 addr
      *
      * @param db db
      * @return addr
@@ -66,6 +69,10 @@ public abstract class AbstractSimpleRedisClient implements IUpstreamClient {
         if (addr == null) {
             renew();
             return null;
+        }
+        if (addr.hasHelperCredentials()) {
+            //两阶段认证：上游连接固定落路由 db，客户端 select 过的 db 不参与换 addr
+            return addr;
         }
         if (db < 0 || db == addr.getDb()) {
             return addr;

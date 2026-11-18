@@ -15,6 +15,10 @@ public class RedisConnectionConfig {
     private String udsPath;
     private String userName;
     private String password;
+    //两阶段认证的辅助用户凭证（来自 RedisConnectionAddr 的同名字段，普通场景为 null）：
+    //非 null 时建连顺序 = AUTH(helper) -> PING -> SELECT(路由固定 db) -> AUTH(slot 用户)
+    private String helperUserName;
+    private String helperPassword;
     private boolean readonly;
     private int db;
     private EventLoop eventLoop;
@@ -83,6 +87,22 @@ public class RedisConnectionConfig {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getHelperUserName() {
+        return helperUserName;
+    }
+
+    public void setHelperUserName(String helperUserName) {
+        this.helperUserName = helperUserName;
+    }
+
+    public String getHelperPassword() {
+        return helperPassword;
+    }
+
+    public void setHelperPassword(String helperPassword) {
+        this.helperPassword = helperPassword;
     }
 
     public boolean isReadonly() {

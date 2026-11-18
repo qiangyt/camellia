@@ -284,7 +284,8 @@ public class RedisConnectionHub {
             }
             workThread = result.workThread();
             workGroup = result.workGroup();
-            addr = new RedisConnectionAddr(addr.getHost(), addr.getPort(), addr.getUserName(), addr.getPassword(), addr.isReadonly(), addr.getDb(), false);
+            addr = new RedisConnectionAddr(addr.getHost(), addr.getPort(), addr.getUserName(), addr.getPassword(), addr.isReadonly(), addr.getDb(), false,
+                    addr.getHelperUserName(), addr.getHelperPassword());
         } else if (channelType == ChannelType.uds) {
             EventLoopGroupResult result = GlobalRedisProxyEnv.getUdsEventLoopGroupResult();
             if (result == null) {
@@ -292,7 +293,8 @@ public class RedisConnectionHub {
             }
             workThread = result.workThread();
             workGroup = result.workGroup();
-            addr = new RedisConnectionAddr(addr.getUdsPath(), addr.getUserName(), addr.getPassword(), addr.isReadonly(), addr.getDb(), false);
+            addr = new RedisConnectionAddr(addr.getUdsPath(), addr.getUserName(), addr.getPassword(), addr.isReadonly(), addr.getDb(), false,
+                    addr.getHelperUserName(), addr.getHelperPassword());
         } else {
             return false;
         }
@@ -376,6 +378,9 @@ public class RedisConnectionHub {
         config.setUdsPath(addr.getUdsPath());
         config.setUserName(addr.getUserName());
         config.setPassword(addr.getPassword());
+        //两阶段认证的辅助用户凭证随 addr 透传（普通场景 addr 上为 null，走原单阶段路径）
+        config.setHelperUserName(addr.getHelperUserName());
+        config.setHelperPassword(addr.getHelperPassword());
         config.setReadonly(addr.isReadonly());
         config.setDb(addr.getDb());
         config.setEventLoop(eventLoop);
