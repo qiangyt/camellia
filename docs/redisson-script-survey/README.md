@@ -49,8 +49,9 @@ force-unlock 族，无重叠无遗漏。
 
 各版本 KEYS 实参（`Arrays.asList(...)` 原文，见 CSV keys 列）：
 
-- 两键族：`getName(), getChannelName()`（3.1.0–3.9.x 风格）或
-  `getRawName(), getChannelName()`（3.10+ 风格）——KEYS[1]=锁 key、KEYS[2]=channel；
+- 两键族：`getName(), getChannelName()`（3.1.0–3.15.3 风格）或
+  `getRawName(), getChannelName()`（3.15.4+ 风格，3.15.4 起锁名从 getName() 切
+  getRawName()）——KEYS[1]=锁 key、KEYS[2]=channel；
 - 三键族：`getRawName(), getChannelName(), getUnlockLatchName(requestId)`——
   KEYS[3]=unlock latch（3.24.0 引入，配合 ARGV[5]=timeout 落 `set KEYS[3] 0/1 px`）。
 

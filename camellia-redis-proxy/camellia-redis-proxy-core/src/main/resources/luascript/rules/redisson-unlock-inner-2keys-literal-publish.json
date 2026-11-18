@@ -1,0 +1,100 @@
+{
+  "id": "redisson-unlock-inner-2keys-literal-publish",
+  "digest": "d8ed9ca993405a265de7e54ee8f61e795b5a3064a8d102cf5810bd3fcfd76c1e",
+  "match": {
+    "type": "exact-ast-pattern",
+    "canonical": "if (redis.call('hexists', KEYS[1], ARGV[3]) == 0) then return nil;end; local counter = redis.call('hincrby', KEYS[1], ARGV[3], -1); if (counter > 0) then redis.call('pexpire', KEYS[1], ARGV[2]); return 0; else redis.call('del', KEYS[1]); redis.call('publish', KEYS[2], ARGV[1]); return 1; end; return nil;"
+  },
+  "operations": [
+    {
+      "param": "KEYS[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "KEYS[2]",
+      "action": "prepend-slot-prefix"
+    },
+    {
+      "param": "ARGV[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[2]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[3]",
+      "action": "keep-original"
+    }
+  ],
+  "members": [
+    "redisson-3.10.6",
+    "redisson-3.10.7",
+    "redisson-3.11.0",
+    "redisson-3.11.1",
+    "redisson-3.11.2",
+    "redisson-3.11.3",
+    "redisson-3.11.4",
+    "redisson-3.11.5",
+    "redisson-3.11.6",
+    "redisson-3.12.0",
+    "redisson-3.12.1",
+    "redisson-3.12.2",
+    "redisson-3.12.3",
+    "redisson-3.12.4",
+    "redisson-3.12.5",
+    "redisson-3.13.0",
+    "redisson-3.13.1",
+    "redisson-3.13.2",
+    "redisson-3.13.3",
+    "redisson-3.13.4",
+    "redisson-3.13.5",
+    "redisson-3.13.6",
+    "redisson-3.14.0",
+    "redisson-3.14.1",
+    "redisson-3.15.0",
+    "redisson-3.15.1",
+    "redisson-3.15.2",
+    "redisson-3.15.3",
+    "redisson-3.15.4",
+    "redisson-3.15.5",
+    "redisson-3.15.6",
+    "redisson-3.16.0",
+    "redisson-3.16.1",
+    "redisson-3.16.2",
+    "redisson-3.16.3",
+    "redisson-3.16.4",
+    "redisson-3.16.5",
+    "redisson-3.16.6",
+    "redisson-3.16.7",
+    "redisson-3.16.8",
+    "redisson-3.17.0",
+    "redisson-3.17.1",
+    "redisson-3.17.2",
+    "redisson-3.17.3",
+    "redisson-3.17.4",
+    "redisson-3.17.5",
+    "redisson-3.17.6",
+    "redisson-3.17.7",
+    "redisson-3.18.0",
+    "redisson-3.18.1",
+    "redisson-3.19.0",
+    "redisson-3.19.1",
+    "redisson-3.19.2",
+    "redisson-3.19.3",
+    "redisson-3.20.0",
+    "redisson-3.20.1",
+    "redisson-3.21.0",
+    "redisson-3.21.1",
+    "redisson-3.21.2",
+    "redisson-3.21.3"
+  ],
+  "method": "unlockInnerAsync",
+  "keysExpressions": [
+    "getName()",
+    "getChannelName()"
+  ],
+  "publishCommandSource": "redis.call('publish', KEYS[2], ARGV[1])",
+  "minProxyVersion": "1.4.3-wx.1",
+  "maxProxyVersion": null
+}

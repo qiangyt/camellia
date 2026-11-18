@@ -5,6 +5,7 @@ import com.netease.nim.camellia.redis.proxy.auth.ConnectLimiter;
 import com.netease.nim.camellia.redis.proxy.cluster.ClusterModeProcessor;
 import com.netease.nim.camellia.redis.proxy.conf.ServerConf;
 import com.netease.nim.camellia.redis.proxy.enums.RedisKeyword;
+import com.netease.nim.camellia.redis.proxy.luascript.LuaScriptGate;
 import com.netease.nim.camellia.redis.proxy.plugin.*;
 import com.netease.nim.camellia.redis.proxy.plugin.rewrite.RouteRewriteResult;
 import com.netease.nim.camellia.redis.proxy.reply.*;
@@ -39,6 +40,10 @@ import java.util.concurrent.TimeUnit;
 public class CommandsRouter {
 
     private static final Logger logger = LoggerFactory.getLogger(CommandsRouter.class);
+
+    //Lua 脚本门禁（spec 定案 49：EVAL/EVALSHA 不再透传，未匹配默认拒绝）。单例在类加载时初始化
+    //（预置规则加载/digest 冲突等问题 fail-fast 在代理启动期暴露，而非首条 EVAL 命令时）
+    private static final LuaScriptGate LUA_SCRIPT_GATE = LuaScriptGate.getInstance();
 
     private final AuthCommandProcessor authCommandProcessor;
     private final ClusterModeProcessor clusterModeProcessor;
@@ -433,6 +438,20 @@ public class CommandsRouter {
                     CompletableFuture<Reply> future = clusterModeProcessor.isCommandMove(command);
                     if (future != null) {
                         future.thenAccept(task::replyCompleted);
+                        hasCommandsSkip = true;
+                        continue;
+                    }
+                }
+
+                //Lua 脚本门禁（spec 定案 49）：EVAL/EVALSHA/EVAL_RO/EVALSHA_RO 一律过规则引擎，
+                //未匹配默认拒绝；SCRIPT LOAD 放行并记录 sha1→原文（EVALSHA 查回匹配用）。
+                //命中规则的改写已由门禁原地回填 Command（updateObjects），随后按正常路径 flush。
+                if (redisCommand == RedisCommand.EVAL || redisCommand == RedisCommand.EVALSHA
+                        || redisCommand == RedisCommand.EVAL_RO || redisCommand == RedisCommand.EVALSHA_RO
+                        || redisCommand == RedisCommand.SCRIPT) {
+                    ErrorReply luaReject = LUA_SCRIPT_GATE.intercept(channelInfo, command);
+                    if (luaReject != null) {
+                        reply(channelInfo, task, redisCommand, luaReject, false);
                         hasCommandsSkip = true;
                         continue;
                     }

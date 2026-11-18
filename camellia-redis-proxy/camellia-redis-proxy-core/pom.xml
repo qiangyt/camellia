@@ -49,6 +49,13 @@
 			<artifactId>concurrentlinkedhashmap-lru</artifactId>
 			<version>${concurrentlinkedhashmap.version}</version>
 		</dependency>
+		<!--Lua 规则引擎（spec 定案 49）：tree-sitter 核心（含多平台 native 运行库），Lua 语法 grammar .so
+			由仓内 lua-grammar/README.md 记载的流程自上游 v0.5.0 编译后放 resources 随包分发 -->
+		<dependency>
+			<groupId>io.github.bonede</groupId>
+			<artifactId>tree-sitter</artifactId>
+			<version>${tree-sitter.version}</version>
+		</dependency>
 		<dependency>
 			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-http-console</artifactId>

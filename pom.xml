@@ -41,6 +41,11 @@
 		<spring.boot3.version>3.5.16</spring.boot3.version>
 		<spring.cloud3.version>2025.0.0</spring.cloud3.version>
 
+		<!-- Lua 规则引擎（spec 定案 49）：tree-sitter Java 绑定核心；Lua 语法 grammar 自建（见
+		     camellia-redis-proxy-core/lua-grammar/README.md——bonede 发布的 tree-sitter-lua 产物有缺陷，
+		     改用上游 tree-sitter-grammars/tree-sitter-lua v0.5.0 源码自编译，与本版本核心 ABI 15 匹配） -->
+		<tree-sitter.version>0.26.6</tree-sitter.version>
+
 		<spring-cloud-openfeign.version>2.0.0.RELEASE</spring-cloud-openfeign.version>
 		<spring-web.version>5.0.10.RELEASE</spring-web.version>
 		<maven-compiler-plugin.version>3.8.0</maven-compiler-plugin.version>
