@@ -8,7 +8,7 @@
 	<name>camellia-redis-proxy-bootstrap</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-proxy</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -29,7 +29,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-config-etcd</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -42,7 +42,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-config-nacos</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -55,7 +55,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-zk-registry-spring-boot-starter</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -68,7 +68,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-kv-hbase</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -81,7 +81,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-kv-obkv</artifactId>
 					<version>${revision}</version>
 					<exclusions>
@@ -100,7 +100,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-proxy-kv-tikv</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -113,7 +113,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-naming-spring-boot3-starter</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -142,7 +142,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-proxy-spring-boot-starter</artifactId>
 			<version>${revision}</version>
 		</dependency>

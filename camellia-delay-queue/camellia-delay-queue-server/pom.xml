@@ -8,24 +8,24 @@
 	<name>camellia-delay-queue-server</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-delay-queue</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis</artifactId>
 			<version>${revision}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-toolkit</artifactId>
 			<version>${revision}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-delay-queue-common</artifactId>
 			<version>${revision}</version>
 		</dependency>

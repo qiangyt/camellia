@@ -8,7 +8,7 @@
 	<name>camellia-codec</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-toolkits</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -34,7 +34,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-hot-key-sdk</artifactId>
 			<version>${revision}</version>
 		</dependency>

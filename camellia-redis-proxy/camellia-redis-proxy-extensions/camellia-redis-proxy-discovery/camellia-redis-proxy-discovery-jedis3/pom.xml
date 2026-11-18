@@ -9,14 +9,14 @@
     <name>camellia-redis-proxy-discovery-jedis3</name>
 
     <parent>
-        <groupId>com.netease.nim</groupId>
+        <groupId>com.wxcount</groupId>
         <artifactId>camellia-redis-proxy-discovery</artifactId>
         <version>${revision}</version>
     </parent>
 
     <dependencies>
         <dependency>
-            <groupId>com.netease.nim</groupId>
+            <groupId>com.wxcount</groupId>
             <artifactId>camellia-core</artifactId>
             <version>${revision}</version>
         </dependency>
@@ -26,7 +26,7 @@
             <version>${jedis3.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.netease.nim</groupId>
+            <groupId>com.wxcount</groupId>
             <artifactId>camellia-redis-proxy-discovery-common</artifactId>
             <version>${revision}</version>
         </dependency>

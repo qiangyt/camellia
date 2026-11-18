@@ -8,14 +8,14 @@
 	<name>camellia-mq-isolation-kafka</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-mq-isolation</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-mq-isolation-core</artifactId>
 			<version>${revision}</version>
 		</dependency>

@@ -8,14 +8,14 @@
 	<name>camellia-hot-key-config-etcd</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-hot-key-config</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-hot-key-server</artifactId>
 			<version>${revision}</version>
 		</dependency>

@@ -8,14 +8,14 @@
 	<name>camellia-redis-proxy-config-nacos</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-proxy-config</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-proxy-core</artifactId>
 			<version>${revision}</version>
 		</dependency>

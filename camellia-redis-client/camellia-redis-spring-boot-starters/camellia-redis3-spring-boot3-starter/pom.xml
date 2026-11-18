@@ -8,7 +8,7 @@
 	<name>camellia-redis3-spring-boot3-starter</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-spring-boot-starters</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -27,22 +27,22 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-spring-boot3-starter</artifactId>
 			<version>${revision}</version>
 			<exclusions>
 				<exclusion>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis</artifactId>
 				</exclusion>
 				<exclusion>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis-toolkit</artifactId>
 				</exclusion>
 			</exclusions>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis3</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -52,7 +52,7 @@
 			<version>${jedis3.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis3-toolkit</artifactId>
 			<version>${revision}</version>
 		</dependency>

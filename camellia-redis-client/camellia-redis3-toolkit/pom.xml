@@ -8,25 +8,25 @@
 	<name>camellia-redis3-toolkit</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-client</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-toolkit</artifactId>
 			<version>${revision}</version>
 			<exclusions>
 				<exclusion>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-redis</artifactId>
 				</exclusion>
 			</exclusions>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis3</artifactId>
 			<version>${revision}</version>
 		</dependency>

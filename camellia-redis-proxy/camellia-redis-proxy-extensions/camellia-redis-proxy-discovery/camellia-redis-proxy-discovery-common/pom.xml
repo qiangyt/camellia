@@ -9,7 +9,7 @@
     <name>camellia-redis-proxy-discovery-common</name>
 
     <parent>
-        <groupId>com.netease.nim</groupId>
+        <groupId>com.wxcount</groupId>
         <artifactId>camellia-redis-proxy-discovery</artifactId>
         <version>${revision}</version>
     </parent>
@@ -21,7 +21,7 @@
             <version>${slf4j.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.netease.nim</groupId>
+            <groupId>com.wxcount</groupId>
             <artifactId>camellia-redis-base</artifactId>
             <version>${revision}</version>
         </dependency>

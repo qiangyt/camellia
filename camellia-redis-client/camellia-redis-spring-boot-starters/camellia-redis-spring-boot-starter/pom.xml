@@ -8,7 +8,7 @@
 	<name>camellia-redis-spring-boot-starter</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-spring-boot-starters</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -27,7 +27,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-spring-boot</artifactId>
 			<version>${revision}</version>
 		</dependency>

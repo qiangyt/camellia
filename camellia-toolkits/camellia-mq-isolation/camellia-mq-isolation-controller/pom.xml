@@ -8,7 +8,7 @@
 	<name>camellia-mq-isolation-controller</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-mq-isolation</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -44,17 +44,17 @@
 			<artifactId>spring-boot-starter-web</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-core</artifactId>
 			<version>${revision}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-tools</artifactId>
 			<version>${revision}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-spring-boot3-starter</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -64,7 +64,7 @@
 			<version>${jedis.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-mq-isolation-core</artifactId>
 			<version>${revision}</version>
 		</dependency>

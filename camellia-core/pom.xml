@@ -8,7 +8,7 @@
 	<name>camellia-core</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -50,7 +50,7 @@
 			<version>${concurrentlinkedhashmap.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-tools</artifactId>
 			<version>${revision}</version>
 		</dependency>

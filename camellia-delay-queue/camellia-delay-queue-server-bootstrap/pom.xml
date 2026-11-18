@@ -8,7 +8,7 @@
 	<name>camellia-delay-queue-server-bootstrap</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-delay-queue</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -29,7 +29,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-naming-spring-boot3-starter</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -56,7 +56,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-delay-queue-server-spring-boot-starter</artifactId>
 			<version>${revision}</version>
 		</dependency>

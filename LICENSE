@@ -19,3 +19,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------
+
+Fork 修改声明（wxcount fork）
+
+本仓库是 netease-im/camellia（https://github.com/netease-im/camellia）的 fork，
+基线为上游 tag 1.4.3（commit fec12c8ee），上游原代码保留 MIT 许可证原文（见上文）。
+
+wxcount 团队对本仓库所做的修改（groupId 改为 com.wxcount、功能补丁、构建/CI 调整等）
+同样以 MIT 许可证发布，继续遵循上游 MIT 许可证的全部条款。
+本声明为追加说明，不改变、不替代上文原始 MIT 许可证文本。

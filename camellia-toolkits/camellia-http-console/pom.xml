@@ -8,7 +8,7 @@
 	<name>camellia-http-console</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-toolkits</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -25,7 +25,7 @@
 			<version>${slf4j.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-tools</artifactId>
 			<version>${revision}</version>
 		</dependency>

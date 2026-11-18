@@ -8,14 +8,14 @@
 	<name>camellia-id-gen-sdk</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-id-gen</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-id-gen-core</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -25,7 +25,7 @@
 			<version>${okhttp.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-naming-core</artifactId>
 			<version>${revision}</version>
 		</dependency>

@@ -3,7 +3,7 @@
 		 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
-	<groupId>com.netease.nim</groupId>
+	<groupId>com.wxcount</groupId>
 	<artifactId>camellia</artifactId>
 	<version>${revision}</version>
 	<name>camellia base module</name>
@@ -28,7 +28,8 @@
 	</modules>
 
 	<properties>
-		<revision>1.4.3</revision>
+		<!-- fork 版本：基线 1.4.3 + wx 后缀，后续 wx 补丁递增 .wx.N -->
+		<revision>1.4.3-wx.1</revision>
 
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<java.version>21</java.version>
@@ -218,16 +219,7 @@
 		</plugins>
 	</build>
 
-	<distributionManagement>
-		<snapshotRepository>
-			<id>ossrh</id>
-			<url>https://central.sonatype.com/repository/maven-snapshots/</url>
-		</snapshotRepository>
-		<repository>
-			<id>ossrh</id>
-			<url>https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/</url>
-		</repository>
-	</distributionManagement>
+	<!-- fork：原 OSSRH（Maven Central）distributionManagement 两段已删——后续如需发 Central 走 Central Portal 插件（Phase 7），日常发布目标为 gitea2 maven -->
 
 	<dependencies>
 		<dependency>

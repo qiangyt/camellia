@@ -8,14 +8,14 @@
 	<name>camellia-redis-proxy-mq-kafka</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-proxy-mq</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-proxy-mq-common</artifactId>
 			<version>${revision}</version>
 		</dependency>

@@ -9,7 +9,7 @@
     <name>camellia-console</name>
 
     <parent>
-        <groupId>com.netease.nim</groupId>
+        <groupId>com.wxcount</groupId>
         <artifactId>camellia-admin</artifactId>
         <version>${revision}</version>
     </parent>
@@ -59,7 +59,7 @@
             </exclusions>
         </dependency>
         <dependency>
-            <groupId>com.netease.nim</groupId>
+            <groupId>com.wxcount</groupId>
             <artifactId>camellia-feign</artifactId>
             <version>${revision}</version>
             <exclusions>

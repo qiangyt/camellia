@@ -8,7 +8,7 @@
 	<name>camellia-spring-redis-base</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-proxy-spring-boot-starters</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -38,7 +38,7 @@
 			<artifactId>spring-boot-starter-data-redis</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-proxy-discovery-jedis2</artifactId>
 			<version>${revision}</version>
 		</dependency>

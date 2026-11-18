@@ -1,0 +1,39 @@
+# wx fork 补丁 CI：wx 分支的每次 push / PR 都跑一遍构建验证，
+# 目的是让 wx 补丁不破坏上游构建。发布（deploy 到 gitea2 maven）不在此工作流内，
+# 属后续 Phase 7 的事，届时凭证就绪再加发布步骤。
+name: patch-ci
+
+on:
+  push:
+    branches:
+      - wx
+  pull_request:
+    branches:
+      - wx
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 许可检查
+        # 铁律：LICENSE 里的上游版权声明一行都不能动，丢了说明有人误改/误删，直接红
+        run: |
+          grep -q "Copyright (c) 2020 网易云信" LICENSE || {
+            echo "LICENSE 缺少上游版权声明 'Copyright (c) 2020 网易云信'，禁止合并";
+            exit 1;
+          }
+
+      - name: 安装 JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: 构建验证（verify，跳过 IT）
+        # fork 仓首次构建要从远端拉大量依赖，允许长耗时（GitHub Actions 单 job 上限 6 小时）；
+        # 本步骤耗时即为基线耗时，后续补丁对照用
+        run: ./mvnw -q verify -DskipITs

@@ -8,7 +8,7 @@
 	<name>camellia-hot-key-server-bootstrap</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-hot-key</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -29,7 +29,7 @@
 			</activation>
 			<dependencies>
 				<dependency>
-					<groupId>com.netease.nim</groupId>
+					<groupId>com.wxcount</groupId>
 					<artifactId>camellia-naming-spring-boot3-starter</artifactId>
 					<version>${revision}</version>
 				</dependency>
@@ -63,7 +63,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-hot-key-server-spring-boot-starter</artifactId>
 			<version>${revision}</version>
 		</dependency>

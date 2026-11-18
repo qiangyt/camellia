@@ -8,7 +8,7 @@
 	<name>camellia-mq-isolation-controller-spring-boot-starter</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-mq-isolation</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -27,7 +27,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-mq-isolation-controller</artifactId>
 			<version>${revision}</version>
 		</dependency>

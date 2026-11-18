@@ -16,7 +16,7 @@
     </modules>
 
     <parent>
-        <groupId>com.netease.nim</groupId>
+        <groupId>com.wxcount</groupId>
         <artifactId>camellia-redis-proxy-extensions</artifactId>
         <version>${revision}</version>
     </parent>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/maven-v4_0_0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.netease.nim</groupId>
+    <groupId>com.wxcount</groupId>
     <artifactId>camellia-bom</artifactId>
     <version>1.4.3</version>
     <packaging>pom</packaging>
@@ -49,16 +49,7 @@
         </developer>
     </developers>
 
-    <distributionManagement>
-        <snapshotRepository>
-            <id>ossrh</id>
-            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-        </snapshotRepository>
-        <repository>
-            <id>ossrh</id>
-            <url>https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/</url>
-        </repository>
-    </distributionManagement>
+    <!-- fork：原 OSSRH（Maven Central）distributionManagement 已删（与根 pom 同步退役），日常发布目标为 gitea2 maven -->
 
     <dependencyManagement>
         <dependencies>
@@ -66,7 +57,7 @@
             <!--camellia-core-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -74,47 +65,47 @@
             <!--camellia-admin-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-config</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-config-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-config-sdk-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-config-sdk-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-config-sdk-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-console</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-console-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-dashboard</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-dashboard-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -122,22 +113,22 @@
             <!--camellia-cache-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-cache-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-cache-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-cache-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-cache-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -145,37 +136,37 @@
             <!--camellia-delay-queue-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-common</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-sdk</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-server</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-server-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-sdk-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-sdk-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-delay-queue-sdk-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -183,42 +174,42 @@
             <!--camellia-feign-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-feign</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-feign-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-feign-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-feign-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hbase</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hbase-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hbase-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hbase-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -226,37 +217,37 @@
             <!--camellia-hot-key-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-common</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-sdk</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-server</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-config-etcd</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-config-nacos</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-server-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-hot-key-server-zk-registry-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -264,32 +255,32 @@
             <!--camellia-id-gen-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-sdk</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-id-loader</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-segment-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-strict-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-id-gen-snowflake-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -297,85 +288,85 @@
             <!--camellia-redis-client-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-base</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-toolkit</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis3</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis3-toolkit</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis5</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis5-toolkit</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis3-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis3-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis5-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis5-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-eureka-base</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-eureka-base3</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
@@ -383,171 +374,171 @@
             <!--camellia-redis-proxy-->
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-config-etcd</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-config-nacos</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-discovery-common</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-discovery-jedis2</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-discovery-jedis3</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-hot-key-common</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-hot-key-server</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-kv-hbase</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-kv-obkv</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-kv-tikv</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-mq-common</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-mq-kafka</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-redis-proxy-zk-registry-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-spring-redis3-base</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-spring-redis-base</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <!-- camellia-toolkits -->
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-tools</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-codec</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-discovery-spring</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-http-console</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-mq-isolation-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-mq-isolation-controller</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-mq-isolation-controller-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-mq-isolation-kafka</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-zk</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
 
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-core</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-nacos</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-zk</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-spring-boot</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-spring-boot-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.netease.nim</groupId>
+                <groupId>com.wxcount</groupId>
                 <artifactId>camellia-naming-spring-boot3-starter</artifactId>
                 <version>${camellia.version}</version>
             </dependency>

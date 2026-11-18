@@ -8,7 +8,7 @@
 	<name>camellia-cache-spring-boot</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-cache</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -27,12 +27,12 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-cache-core</artifactId>
 			<version>${revision}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis</artifactId>
 			<version>${revision}</version>
 		</dependency>

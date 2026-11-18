@@ -9,7 +9,7 @@
     <name>camellia-console-spring-boot-starter</name>
 
     <parent>
-        <groupId>com.netease.nim</groupId>
+        <groupId>com.wxcount</groupId>
         <artifactId>camellia-admin</artifactId>
         <version>${revision}</version>
     </parent>
@@ -44,7 +44,7 @@
             <optional>true</optional>
         </dependency>
         <dependency>
-            <groupId>com.netease.nim</groupId>
+            <groupId>com.wxcount</groupId>
             <artifactId>camellia-console</artifactId>
             <version>${revision}</version>
         </dependency>

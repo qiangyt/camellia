@@ -8,14 +8,14 @@
 	<name>camellia-redis-proxy-core</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-proxy</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-base</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -50,7 +50,7 @@
 			<version>${concurrentlinkedhashmap.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-http-console</artifactId>
 			<version>${revision}</version>
 		</dependency>

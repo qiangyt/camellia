@@ -8,7 +8,7 @@
 	<name>camellia-hot-key-server-zk-registry-spring-boot-starter</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-hot-key-spring-boot-starters</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -27,7 +27,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-hot-key-server-spring-boot-starter</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -45,7 +45,7 @@
 			<artifactId>spring-boot-starter</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-zk</artifactId>
 			<version>${revision}</version>
 		</dependency>

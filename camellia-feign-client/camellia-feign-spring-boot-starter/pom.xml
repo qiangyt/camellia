@@ -8,7 +8,7 @@
 	<name>camellia-feign-spring-boot-starter</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-feign-client</artifactId>
 		<version>${revision}</version>
 	</parent>
@@ -34,7 +34,7 @@
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-feign-spring-boot</artifactId>
 			<version>${revision}</version>
 		</dependency>

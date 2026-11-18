@@ -8,14 +8,14 @@
 	<name>camellia-redis5</name>
 
 	<parent>
-		<groupId>com.netease.nim</groupId>
+		<groupId>com.wxcount</groupId>
 		<artifactId>camellia-redis-client</artifactId>
 		<version>${revision}</version>
 	</parent>
 
 	<dependencies>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-base</artifactId>
 			<version>${revision}</version>
 		</dependency>
@@ -25,7 +25,7 @@
 			<version>${jedis5.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.netease.nim</groupId>
+			<groupId>com.wxcount</groupId>
 			<artifactId>camellia-redis-proxy-discovery-jedis3</artifactId>
 			<version>${revision}</version>
 		</dependency>
