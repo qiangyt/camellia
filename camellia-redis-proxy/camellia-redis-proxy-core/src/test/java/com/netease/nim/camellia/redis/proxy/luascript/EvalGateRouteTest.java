@@ -240,7 +240,7 @@ public class EvalGateRouteTest {
 
         //拒绝路径：什么都不发往后端，错误回复写到客户端 channel
         Assert.assertNull("未注册脚本绝不转发", template.awaitOne(300));
-        Object outbound = channelInfo.getCtx().channel().config() == null ? null : readOutbound(channelInfo);
+        Object outbound = readOutbound(channelInfo);
         Assert.assertNotNull("客户端必须收到拒绝错误", outbound);
     }
 

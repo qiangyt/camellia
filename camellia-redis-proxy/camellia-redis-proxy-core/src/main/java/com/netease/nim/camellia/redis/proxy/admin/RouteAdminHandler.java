@@ -43,13 +43,18 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  * <li>{@code PUT /admin/routes/{slotId}} body
  *     {@code {"backendUrl":"redis://...","db":N,"slotUser":"slot-X","slotPassword":"...","helperUser":"kailash-db-mover","helperPassword":"..."}}
- *     → 200（持久化 + 路由加载 + 建连验证全过）| 502（后端建连失败，路由回滚不落地）| 409（格式非法）；</li>
- * <li>{@code DELETE /admin/routes/{slotId}} → 200 幂等（删路由走既有 remove 回调的连接切换序）；</li>
+ *     → 200（持久化 + 路由加载 + 建连验证全过）| 502（后端建连失败，路由回滚不落地）| 409（格式非法）
+ *     | 500（store 写失败或路由加载抛非格式异常，均已回滚）；</li>
+ * <li>{@code DELETE /admin/routes/{slotId}} → 200 幂等（删路由走既有 remove 回调的连接切换序）
+ *     | 500（store 删失败）；</li>
  * <li>{@code GET /admin/routes} → {@code [{"slotId":"...","db":3,"loaded":true}]}（密码零输出，
  *     GET 输出与内存路由一致，是 kailash 侧的对账比对基准）；</li>
  * <li>{@code POST /admin/routes/{slotId}/validate} body {@code {"probeKey":"...","expectedValue":"..."}}
  *     → 200（探针值匹配）| 502（不匹配/建连失败）| 404（路由不存在）。</li>
  * </ul>
+ *
+ * <p>错误形态兜底：请求处理中任何未预期异常 → 500 internal error（channelRead0 提交 executor 的
+ * catch 分支，见 {@code handle} 外层）。
  *
  * <p>PUT 流程顺序（spec 定案）：校验（格式/必填）→ RouteStore 写（temp+原子 rename+0600）→
  * 触发路由加载（AdminRouteConfProvider 走既有 UpstreamRedisClientTemplateFactory 回调路径）→

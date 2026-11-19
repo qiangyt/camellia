@@ -141,7 +141,7 @@ public class LuaRuleEngineTest {
         //注释与既有空白处——在无空白处插换行会产生新空格、改变 canonical，那是不同的脚本文本）
         String noisy = "-- redisson unlock\n" + UNLOCK_INNER_2KEYS_LITERAL.replace(";end;", ";end;\n") + " -- tail";
         LuaRule matched = matcher.match(noisy);
-        Assert.assertNotNull("exact 档必须命中（整树指纹 = canonical digest）", matched);
+        Assert.assertNotNull("exact 档必须命中（归一化 token 流摘要 = canonical digest）", matched);
         Assert.assertEquals("redisson-unlock-inner-2keys-literal-publish", matched.getId());
         //不加扰动也命中
         Assert.assertEquals("redisson-unlock-inner-2keys-literal-publish", matcher.match(UNLOCK_INNER_2KEYS_LITERAL).getId());

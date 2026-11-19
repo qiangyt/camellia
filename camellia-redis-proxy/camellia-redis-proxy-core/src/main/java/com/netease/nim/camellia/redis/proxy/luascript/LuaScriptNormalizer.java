@@ -18,8 +18,11 @@ import java.security.NoSuchAlgorithmException;
  *   <li>canonical 串的 SHA-256 hex 小写 = digest。</li>
  * </ol>
  *
- * <p>digest 是 exact-ast-pattern 档（整树指纹）的匹配键：canonical 相同 = 消除空白/注释差异后的
- * 脚本结构一致，digest 相等即命中。本类不做任何正则文本替换——匹配以规范化 + AST 为准（spec 红线）。
+ * <p>digest 是 exact-ast-pattern 档的匹配键——归一化 token 流摘要，不是 AST 整树指纹：
+ * canonical 相同 = 消除空白/注释差异后的 token 流一致，它是 AST 结构相等的充分条件
+ * （canonical 相等则 AST 结构必相等；反向不成立——AST 相等的脚本 canonical 未必相同，表现为不命中），
+ * 方向 fail-closed 严格（digest 不等一律不命中，宁可少匹配不误匹配）。本类不做任何正则文本替换——
+ * 匹配以规范化 + AST 为准（spec 红线）。
  */
 public final class LuaScriptNormalizer {
 

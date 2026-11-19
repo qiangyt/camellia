@@ -170,7 +170,7 @@ public final class LuaRuleRepository {
         throw new IllegalArgumentException("unknown rule match type: " + type + ", id = " + id);
     }
 
-    /** exact 档按 digest 直查（整树指纹 O(1)）；未命中返回 null */
+    /** exact 档按 digest 直查（归一化 token 流摘要，O(1)）；未命中返回 null */
     public LuaRule byDigest(String digest) {
         return byDigest.get(digest);
     }

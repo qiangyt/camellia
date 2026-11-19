@@ -111,7 +111,7 @@ public class TwoPhaseAuthTest {
     @Test
     public void twoPhaseAuth_rotatedHelperPassword_newPasswordWorks() throws Exception {
         //配合 Task 0.4 的 reset 语义：helper 密码被轮换后，拿新密码的连接应正常完成两阶段认证
-        //（验证连接层对 helper 凭证即取即用，不缓存旧密码）
+        //（本测试只证新密码可用——连接层对 helper 凭证本无缓存机制，每次建连都用 addr 现值）
         FakeAclRedisServer server = new FakeAclRedisServer();
         try {
             server.addUser(HELPER_USER, "new-pass", set("ping", "select"), set());

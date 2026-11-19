@@ -431,6 +431,12 @@ public class ChannelInfo {
      * 记录一条虚拟占位（fork 补丁，spec 定案 28）：被 proxy 本地拦截、没发上游的事务内命令
      * （典型：SELECT）。EXEC 回包重整时在该位置合成 +OK。占位登记的拦截入口 Phase 1 由
      * 安全插件接线，本方法只提供占位登记机制。
+     *
+     * <p><b>调用方契约（fromPlugin）</b>：拦截方必须经插件路径（{@code replyCompleted(reply, fromPlugin=true)}）
+     * 回 QUEUED——fromPlugin=true 时 CommandTask 跳过 TransactionUtils 的 QUEUED 登记；若走非插件路径
+     * 回 QUEUED，CommandTask 的 QUEUED 分支会把该命令再登记一条真实条目，叠加本占位
+     * → 事务记录计数永久失配，该连接每个 EXEC 都 fail-loud 原样透传
+     * （kailash 侧 KailashProxySecurityPlugin 的 SELECT 处理即按此契约接线）。
      */
     public void recordVirtualTransactionCommand() {
         synchronized (transactionRecord) {

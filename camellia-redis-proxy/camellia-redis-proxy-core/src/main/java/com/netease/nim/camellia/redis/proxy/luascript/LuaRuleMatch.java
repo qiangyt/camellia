@@ -6,8 +6,8 @@ import java.util.regex.Pattern;
 /**
  * 规则 JSON 的 match 段。三档（与 spec/plan 的三档语义一一对应）：
  * <ul>
- *   <li>{@link #TYPE_EXACT}：整树指纹比对——canonical 相同即同一脚本结构，digest 相等命中；
- *       字段 {@code canonical}（canonical 原文，digest 自洽性由加载器校验）。</li>
+ *   <li>{@link #TYPE_EXACT}：归一化 token 流摘要比对——canonical 相同即 token 流一致（AST 结构相等的
+ *       充分条件），digest 相等命中；字段 {@code canonical}（canonical 原文，digest 自洽性由加载器校验）。</li>
  *   <li>{@link #TYPE_CALL_SEQUENCE}：受控调用序——AST 提取的 redis.call/redis.pcall 命令名序列
  *       与 {@code calls} 声明完全相等才命中（多一个/少一个/顺序不同都不命中）。</li>
  *   <li>{@link #TYPE_CONSTRAINED}：单层变量追踪——{@code bindings} 声明的每个变量必须存在

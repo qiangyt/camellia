@@ -10,6 +10,7 @@ import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -165,7 +166,7 @@ public class RouteStore {
         Path temp = dir.resolve(FILE_PREFIX + slotId + FILE_SUFFIX + ".tmp");
         try {
             createTempFile(temp);
-        } catch (java.nio.file.FileAlreadyExistsException e) {
+        } catch (FileAlreadyExistsException e) {
             //上次写崩残留的 temp：清掉重建（重建时权限即收紧）
             Files.delete(temp);
             createTempFile(temp);

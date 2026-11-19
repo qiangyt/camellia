@@ -35,7 +35,6 @@ public class AdminApiServer {
 
     private final int port;
     private final RouteStore store;
-    private final AdminRouteConfProvider provider;
     private final AdminApiKeyAuthHandler authHandler;
     private final RouteAdminHandler routeHandler;
 
@@ -58,7 +57,6 @@ public class AdminApiServer {
         }
         this.port = port;
         this.store = store;
-        this.provider = provider;
         this.authHandler = new AdminApiKeyAuthHandler(apiKey);
         this.routeHandler = new RouteAdminHandler(store, provider);
     }

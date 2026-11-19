@@ -10,7 +10,8 @@ import java.util.Set;
 /**
  * 规则匹配器（plan Task 0.4 Step 3「RuleMatcher 按规则档位匹配」）。
  *
- * <p>匹配序：① exact-ast-pattern（整树指纹）——O(1) digest 直查；② call-sequence /
+ * <p>匹配序：① exact-ast-pattern（归一化 token 流摘要——canonical 相等是 AST 结构相等的充分条件、
+ * 方向 fail-closed 严格，见 LuaScriptNormalizer）——O(1) digest 直查；② call-sequence /
  * constrained-pattern 两档线性扫描（规则数少，且每条都要真实对 AST 提取结果判等）。
  * 全部规则都不命中 → 返回 null → 调用方按「未注册」默认拒绝（spec 定案 49）。
  *
@@ -59,7 +60,7 @@ public class RuleMatcher {
         String digest = LuaScriptNormalizer.sha256Hex(canonical);
         String currentVersion = LuaRuleRepository.currentProxyVersion();
 
-        //① exact 档：整树指纹直查
+        //① exact 档：归一化 token 流摘要直查（非 AST 整树指纹，语义见类注释）
         LuaRule exact = repository.byDigest(digest);
         if (exact != null && LuaRuleRepository.inVersionRange(exact, currentVersion)) {
             return exact;

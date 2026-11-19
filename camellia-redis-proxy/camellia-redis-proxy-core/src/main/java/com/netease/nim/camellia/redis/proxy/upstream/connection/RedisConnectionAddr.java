@@ -99,7 +99,7 @@ public class RedisConnectionAddr {
             builder.append(password);
         }
         //注意：helper 凭证不进 url——url 会进日志（connectionName 等），带上 helper 密码会泄漏；
-        //helper 凭证的身份区分靠下面的 equals/hashCode
+        //helper 凭证的身份区分只靠下面的 equals/hashCode（适用边界见 equals 处注释）
         boolean withParam = false;
         if (readonly) {
             if (host != null) {
@@ -193,8 +193,11 @@ public class RedisConnectionAddr {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         RedisConnectionAddr that = (RedisConnectionAddr) o;
-        //helper 凭证不进 url 但参与相等性判断：同 url 不同 helper 凭证视为不同 addr，
-        //避免两阶段认证场景下连接身份混淆
+        //helper 凭证不进 url 但参与相等性判断：同 url 不同 helper 凭证视为不同 addr。
+        //【适用边界】equals 只保护「以 Addr 为键的比较场景」（Addr 集合去重、测试断言等）；
+        //RedisConnectionHub 的连接池（eventLoopMap / 公共 map）以 url 字符串为键（map.get(url) / map.put(url, ...)），
+        //不经过 equals——若真出现同 url 异 helper 凭证，hub 池里会共享同一连接，equals 拦不住；
+        //kailash 拓扑下每个实例一套 helper 凭证（url 含 host:port，实例不同则 url 必不同），不存在同 url 异凭证形态
         return Objects.equals(url, that.url)
                 && Objects.equals(helperUserName, that.helperUserName)
                 && Objects.equals(helperPassword, that.helperPassword);

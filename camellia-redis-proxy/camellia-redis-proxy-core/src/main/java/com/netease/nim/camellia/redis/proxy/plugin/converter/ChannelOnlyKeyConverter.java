@@ -18,8 +18,8 @@ import java.util.Set;
  *       SUNSUBSCRIBE/PUBLISH/SPUBLISH 八个命令，请求侧（客户端→后端）给 channel 加
  *       {@code 1|<slotId>|} 前缀，响应/回推侧（后端→客户端）剥掉<b>自己身份</b>的前缀。前缀格式
  *       与身份判定复用 {@link ScriptRewriter#slotPrefix}（0.4b Lua 规则引擎同源——同一连接的
- *       key 前缀与 channel 前缀必须逐字节一致，才能被后端同一条 ACL 模式 {@code 1|<slotId>|*}
- *       放行，格式只此一份、不在这里另写）；</li>
+ *       key 前缀与 channel 前缀必须逐字节一致，才能被后端 ACL 的同一 pattern 放行
+ *       （key pattern 记法 {@code ~1|<slotId>|*}、channel 记法 {@code &1|<slotId>|*}），格式只此一份、不在这里另写）；</li>
  *   <li><b>族外命令逐字节不变</b>：GET/SET 等其余命令两方向都原样返回<b>原数组实例</b>
  *       （不复制不重构），key 路由、 hashtag、值语义零影响；</li>
  *   <li><b>EVAL/EVALSHA 不碰</b>（spec 定案 49）：converter 无法识别 EVAL 的 KEYS[2] 是
@@ -30,6 +30,12 @@ import java.util.Set;
  *       加前缀也不剥前缀、不主动拒绝——无前缀 channel 会被后端 ACL（{@code &1|<slotId>|*} 且
  *       无前缀不匹配）fail-closed 自然拒绝。</li>
  * </ul>
+ *
+ * <p>加前缀不查重：客户端发来的 channel 若已带前缀（如自己拼出 {@code 1|<slotId>|x}），照常再加一层
+ * （{@code 1|<slotId>|1|<slotId>|x}），不做「已带前缀就去重」的特殊处理——与上游多租户 converter
+ * 同形态，无越权面：后端 ACL channel 模式 {@code &1|<slotId>|*} 只放行以本 slot 前缀开头的频道，
+ * 本连接发出的频道名全部以自己的前缀开头，拼不出也订不到别的 slot 的频道（kailash 侧
+ * AclRuleComposer 类注释的 channel pattern 语义段是同款说明）。
  *
  * <p>剥前缀语义：只剥与当前连接身份逐字节一致的前缀（别的 slot 的前缀、无前缀、恰好等于前缀的
  * 空名一律原样返回原实例）——与 0.4b ScriptRewriter.stripPrefix 同款纪律。
