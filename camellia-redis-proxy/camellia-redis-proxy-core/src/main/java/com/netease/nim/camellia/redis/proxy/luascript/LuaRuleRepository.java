@@ -110,8 +110,17 @@ public final class LuaRuleRepository {
         for (int i = 0; i < operations.size(); i++) {
             JSONObject op = operations.getJSONObject(i);
             String action = op.getString("action");
+            //allowedValues（可选，终审 Critical-2）：动态命令位的运行时合法值集声明
+            JSONArray allowedValues = op.getJSONArray("allowedValues");
+            List<String> allowedValueList = null;
+            if (allowedValues != null) {
+                allowedValueList = new ArrayList<>(allowedValues.size());
+                for (int j = 0; j < allowedValues.size(); j++) {
+                    allowedValueList.add(allowedValues.getString(j));
+                }
+            }
             ops.add(new LuaRuleOperation(op.getString("param"),
-                    action == null ? null : LuaRuleAction.fromJsonName(action)));
+                    action == null ? null : LuaRuleAction.fromJsonName(action), allowedValueList));
         }
         return new LuaRule(id, digest, match, ops,
                 obj.getString("minProxyVersion"), obj.getString("maxProxyVersion"));

@@ -24,12 +24,15 @@ public class Command {
     private long startNanoTime = -1;
     private HttpCommandTask httpCommandTask;
     /**
-     * 写标记覆盖（fork 补丁，plan Task 0.4 Step 5，spec §11）：SORT/SORT_RO 带 STORE、
-     * GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST 时，ns 形态 converter 改写 STORE 目标 key
-     * 的同时置位——命令从 READ 变读写，路由/传播按写命令处理（防 STORE 写被当只读发到 slave）。
-     * channel-only converter 形态不发生改写、也不会置位（spec 定案 26 边界）。
+     * STORE 写检测的惰性缓存（fork 补丁，终审 Important-5 方案 A）：SORT 带 STORE、
+     * GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST 时命令从 READ 变读写——枚举类型是静态的
+     * 表达不了「按参数变读写」，由 {@link #isWriteCommand()} 自行解析参数判定。识别前移到这里
+     * （原来是 ns converter 改写 STORE 目标时才置标记，但 converter 在插件链最后，readOnly/
+     * multiWrite 等前置消费者看不到标记）；解析结果按命令实例缓存（hasCheckStoreWrite/storeWrite，
+     * 与 hasCheckBlocking/blocking 同款形态），updateObjects 时重置。
      */
-    private boolean writeCommand = false;
+    private boolean hasCheckStoreWrite = false;
+    private boolean storeWrite = false;
 
     public Command(byte[][] objects) {
         this.objects = objects;
@@ -42,6 +45,8 @@ public class Command {
         this.keysStr = null;
         this.hasCheckBlocking = false;
         this.blocking = false;
+        this.hasCheckStoreWrite = false;
+        this.storeWrite = false;
         this.redisCommand = null;
     }
 
@@ -129,24 +134,56 @@ public class Command {
     }
 
     /**
-     * ns 形态 converter 对 SORT/GEO 的 STORE 目标 key 改写成功时调用（fork 补丁）：
-     * 把本命令实例标记为写命令。只影响本命令实例，不改 RedisCommand 枚举的全局定义。
-     */
-    public void markWriteCommand() {
-        this.writeCommand = true;
-    }
-
-    /**
-     * 本命令是否按写命令处理（fork 补丁）：带写标记（SORT/GEO 的 STORE 变体）为写，
-     * 否则回落到 RedisCommand 枚举的类型定义。路由/传播侧的读写判断应走本方法而不是直接读
-     * {@code redisCommand.getType()}，否则 STORE 写会被当只读处理。
+     * 本命令是否按写命令处理（fork 补丁）：枚举 WRITE 类型为写；SORT 带 STORE、
+     * GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST（STORE 变体实际写目标 key）也判写——
+     * 参数级解析按实例惰性缓存（SORT_RO/_RO 语法上无 STORE，不在解析范围）。
+     * 路由/传播/只读门禁的读写判断应走本方法而不是直接读 {@code redisCommand.getType()}，
+     * 否则 STORE 写会被当只读处理（readOnly 门禁放过、读写分摊发到 slave）。
      */
     public boolean isWriteCommand() {
-        if (writeCommand) {
+        RedisCommand redisCommand = getRedisCommand();
+        if (redisCommand != null && redisCommand.getType() == RedisCommand.Type.WRITE) {
             return true;
         }
-        RedisCommand redisCommand = getRedisCommand();
-        return redisCommand != null && redisCommand.getType() == RedisCommand.Type.WRITE;
+        if (hasCheckStoreWrite) {
+            return storeWrite;
+        }
+        storeWrite = detectStoreWrite(redisCommand, objects);
+        hasCheckStoreWrite = true;
+        return storeWrite;
+    }
+
+    //STORE 写变体参数解析：SORT 带 STORE 关键字、GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST
+    //关键字即写（大小写不敏感的 token 等值比较）。GE0 家族其余成员（_RO 变体、GEOSEARCH 等）
+    //不走本判定（_RO 语法无 STORE；其余读写性由枚举类型表达）。只在 STORE 变体命令上执行且
+    //按实例缓存，热路径（普通命令）零解析成本。
+    private static boolean detectStoreWrite(RedisCommand redisCommand, byte[][] objects) {
+        if (redisCommand == null || objects == null) {
+            return false;
+        }
+        final boolean geo;
+        if (redisCommand == RedisCommand.GEORADIUS || redisCommand == RedisCommand.GEORADIUSBYMEMBER) {
+            geo = true;
+        } else if (redisCommand == RedisCommand.SORT) {
+            geo = false;
+        } else {
+            return false;
+        }
+        for (int i = 2; i < objects.length; i++) {
+            String arg = Utils.bytesToString(objects[i]);
+            if ("STORE".equalsIgnoreCase(arg)) {
+                return true;
+            }
+            if (geo && "STOREDIST".equalsIgnoreCase(arg)) {
+                return true;
+            }
+            if (!geo && ("BY".equalsIgnoreCase(arg) || "GET".equalsIgnoreCase(arg))) {
+                //SORT 的 BY/GET pattern 值可能恰好是 "STORE" 字面——只识别选项位：跳过
+                //BY/GET 关键字与其后紧邻的 pattern 值（Redis 语法里 STORE 只在选项位出现）
+                i++;
+            }
+        }
+        return false;
     }
 
     public ChannelInfo getChannelInfo() {

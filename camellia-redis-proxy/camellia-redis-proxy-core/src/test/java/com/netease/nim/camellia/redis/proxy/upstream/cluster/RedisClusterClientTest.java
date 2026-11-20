@@ -33,15 +33,19 @@ public class RedisClusterClientTest {
     }
 
     /**
-     * fork 补丁（plan Task 0.4 Step 5，spec §11）：SORT 带 STORE 的实例被 ns 形态 converter
-     * 标记为写命令（{@link Command#isWriteCommand()}），必须路由到 master；
-     * 不带 STORE 的 SORT 保持只读，可以分摊到 slave。
+     * fork 补丁（plan Task 0.4 Step 5，spec §11；终审 Important-5 写判定内建于 isWriteCommand）：
+     * SORT 带 STORE 的实例按参数判写，必须路由到 master；不带 STORE 的 SORT 保持只读，可以分摊到 slave。
      */
     @Test
     public void shouldRouteSortWithStoreToMaster() {
         Command sortWithStore = command("SORT", "k1", "BY", "nosort", "STORE", "dst");
-        sortWithStore.markWriteCommand();
-        Assert.assertTrue(RedisClusterClient.mustRouteToMaster(sortWithStore));
+        Assert.assertTrue("SORT STORE 变体按参数判写，必须路由到 master",
+                RedisClusterClient.mustRouteToMaster(sortWithStore));
+        //STORE 大小写不敏感
+        Assert.assertTrue(RedisClusterClient.mustRouteToMaster(command("SORT", "k1", "store", "dst")));
+        //BY/GET 的 pattern 值恰好是 "STORE" 字面不是选项位，不当写
+        Assert.assertFalse("BY pattern 值为 STORE 字面不是选项位",
+                RedisClusterClient.mustRouteToMaster(command("SORT", "k1", "BY", "STORE")));
 
         Command sortPlain = command("SORT", "k1", "ALPHA");
         Assert.assertFalse(RedisClusterClient.mustRouteToMaster(sortPlain));

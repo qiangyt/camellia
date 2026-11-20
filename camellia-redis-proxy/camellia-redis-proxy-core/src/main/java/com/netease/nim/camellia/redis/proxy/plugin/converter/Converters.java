@@ -118,13 +118,15 @@ public class Converters {
      * <ul>
      *   <li>源 key（objects[1]）整体转换；</li>
      *   <li>{@code BY nosort} 与 {@code GET #} 原样返回原实例（nosort 关闭排序参照、# 取元素
-     *       本身，都不是 key 语义）；</li>
+     *       本身，都不是 key 语义）；特殊值按上下文区分（终审 Important-7）——{@code GET nosort}
+     *       与 {@code BY #} 都是普通 pattern，按 pattern 转换；</li>
      *   <li>{@code pattern->field} 只转换 {@code ->} 前 key pattern 段，field 段逐字节不动
      *       （field 是 hash 字段名，不是 key）；</li>
      *   <li>其余 BY/GET pattern 整体转换；</li>
-     *   <li>STORE 目标 key 整体转换，并在请求侧（convert=true）置写标记——STORE 使命令从读
-     *       变读写，路由/传播按写命令处理（{@link Command#isWriteCommand()}）；SORT_RO 语法上
-     *       无 STORE（spec §11「_RO 无 STORE」），不处理 STORE 关键字、不置写标记。</li>
+     *   <li>STORE 目标 key 整体转换。STORE 使命令从读变读写的写判定不在这里置——终审
+     *       Important-5 方案 A：写识别内建在 {@link Command#isWriteCommand()}（参数级解析、
+     *       全插件链可见，不依赖 converter 先跑）；SORT_RO 语法上无 STORE（spec §11
+     *       「_RO 无 STORE」），不处理 STORE 关键字。</li>
      * </ul>
      * convert=false（回复侧）按同样规则反向剥，把参数还原为逻辑值。LIMIT/ASC/DESC/ALPHA 等
      * 其余参数不碰。
@@ -135,46 +137,46 @@ public class Converters {
             return;
         }
         objects[1] = convert(commandContext, redisCommand, objects[1], convert);
-        boolean hasStore = false;
         for (int i = 2; i < objects.length; i++) {
             String arg = Utils.bytesToString(objects[i]);
             if ("BY".equalsIgnoreCase(arg) || "GET".equalsIgnoreCase(arg)) {
                 if (i + 1 < objects.length) {
-                    objects[i + 1] = convertPatternArg(commandContext, redisCommand, objects[i + 1], convert);
+                    //BY/GET 的特殊值语义不同（终审 Important-7 拆分）：BY 只跳 nosort（关闭排序参照），
+                    //GET 只跳 #（取元素本身）——GET nosort 是普通 pattern（当 pattern 改写）、BY # 同理
+                    objects[i + 1] = convertPatternArg(commandContext, redisCommand, objects[i + 1], convert,
+                            "BY".equalsIgnoreCase(arg));
                 }
                 i++;
             } else if ("STORE".equalsIgnoreCase(arg) && redisCommand == RedisCommand.SORT) {
                 if (i + 1 < objects.length) {
-                    byte[] originalTarget = objects[i + 1];
-                    byte[] convertedTarget = convert(commandContext, redisCommand, originalTarget, convert);
-                    objects[i + 1] = convertedTarget;
-                    //只有目标真的被改写才算 STORE 生效（channel-only 形态对 key 无操作——
-                    //spec 定案 26 边界：不改写也不置写标记，路由语义维持上游原样）
-                    if (convertedTarget != originalTarget) {
-                        hasStore = true;
-                    }
+                    objects[i + 1] = convert(commandContext, redisCommand, objects[i + 1], convert);
                 }
                 i++;
             }
         }
-        if (hasStore && convert) {
-            command.markWriteCommand();
-        }
     }
 
     /**
-     * SORT 的单个 BY/GET pattern 参数转换（fork 补丁）：{@code #} 与 {@code nosort} 原实例返回；
-     * 含 {@code ->} 时只转换前段 key pattern（字节级定位 ASCII "-"+">"），field 段原样拼接；
-     * 其余整体转换。
+     * SORT 的单个 BY/GET pattern 参数转换（fork 补丁）：特殊值按上下文区分（终审 Important-7）——
+     * BY 上下文只跳 {@code nosort}（关闭排序参照，不是 key 语义），GET 上下文只跳 {@code #}（取元素
+     * 本身）——两值只在各自上下文有特殊语义：{@code GET nosort} 与 {@code BY #} 都按普通 pattern
+     * 整体转换（BY # 是合法语法，pattern 语义）。含 {@code ->} 时只转换前段 key pattern（字节级定位
+     * ASCII "-"+">"），field 段原样拼接；其余整体转换。
+     *
+     * @param byContext true = BY 选项位的 pattern；false = GET 选项位的 pattern
      */
-    private byte[] convertPatternArg(CommandContext commandContext, RedisCommand redisCommand, byte[] pattern, boolean convert) {
-        //"#"（GET 取元素本身）不是 key 语义，原样
-        if (pattern.length == 1 && pattern[0] == '#') {
-            return pattern;
-        }
-        //"nosort"（BY 关闭排序参照）不是 key 语义，原样
-        if ("nosort".equalsIgnoreCase(Utils.bytesToString(pattern))) {
-            return pattern;
+    private byte[] convertPatternArg(CommandContext commandContext, RedisCommand redisCommand, byte[] pattern,
+                                     boolean convert, boolean byContext) {
+        if (byContext) {
+            //"nosort"（BY 关闭排序参照）不是 key 语义，原样；GET 上下文的 "nosort" 是普通 pattern
+            if ("nosort".equalsIgnoreCase(Utils.bytesToString(pattern))) {
+                return pattern;
+            }
+        } else {
+            //"#"（GET 取元素本身）不是 key 语义，原样；BY 上下文的 "#" 是普通 pattern（合法语法）
+            if (pattern.length == 1 && pattern[0] == '#') {
+                return pattern;
+            }
         }
         int arrowIndex = -1;
         for (int i = 0; i < pattern.length - 1; i++) {
@@ -208,8 +210,9 @@ public class Converters {
     /**
      * GEORADIUS/GEORADIUS_RO/GEORADIUSBYMEMBER/GEORADIUSBYMEMBER_RO 参数改写（fork 补丁，
      * plan Task 0.4 Step 5，spec §11 ns 列）：源 key（objects[1]）整体转换；
-     * 非只读变体的 {@code STORE}/{@code STOREDIST} 目标 key 整体转换并在请求侧置写标记
-     * （dist 存储也是写）；_RO 变体语法上无 STORE（spec §11「_RO 无 STORE」）不处理。
+     * 非只读变体的 {@code STORE}/{@code STOREDIST} 目标 key 整体转换（写判定内建在
+     * {@link Command#isWriteCommand()}，终审 Important-5 方案 A——不依赖 converter 置标记；
+     * dist 存储也是写）；_RO 变体语法上无 STORE（spec §11「_RO 无 STORE」）不处理。
      * WITHCOORD/WITHDIST/WITHHASH/COUNT/ASC/DESC 与距离单位参数不碰。
      */
     private void geoRadiusConvert(RedisCommand redisCommand, CommandContext commandContext, Command command, boolean convert) {
@@ -221,25 +224,14 @@ public class Converters {
         if (redisCommand == RedisCommand.GEORADIUS_RO || redisCommand == RedisCommand.GEORADIUSBYMEMBER_RO) {
             return;
         }
-        boolean hasStore = false;
         for (int i = 2; i < objects.length; i++) {
             String arg = Utils.bytesToString(objects[i]);
             if ("STORE".equalsIgnoreCase(arg) || "STOREDIST".equalsIgnoreCase(arg)) {
                 if (i + 1 < objects.length) {
-                    byte[] originalTarget = objects[i + 1];
-                    byte[] convertedTarget = convert(commandContext, redisCommand, originalTarget, convert);
-                    objects[i + 1] = convertedTarget;
-                    //只有目标真的被改写才算 STORE 生效（channel-only 形态对 key 无操作——
-                    //spec 定案 26 边界：不改写也不置写标记，路由语义维持上游原样）
-                    if (convertedTarget != originalTarget) {
-                        hasStore = true;
-                    }
+                    objects[i + 1] = convert(commandContext, redisCommand, objects[i + 1], convert);
                 }
                 i++;
             }
-        }
-        if (hasStore && convert) {
-            command.markWriteCommand();
         }
     }
 

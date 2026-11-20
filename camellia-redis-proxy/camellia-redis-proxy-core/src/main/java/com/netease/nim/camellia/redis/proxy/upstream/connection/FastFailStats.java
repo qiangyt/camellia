@@ -1,5 +1,6 @@
 package com.netease.nim.camellia.redis.proxy.upstream.connection;
 
+import com.netease.nim.camellia.redis.proxy.monitor.PasswordMaskUtils;
 import com.netease.nim.camellia.redis.proxy.util.ErrorLogCollector;
 import com.netease.nim.camellia.redis.proxy.util.TimeCache;
 import com.netease.nim.camellia.tools.utils.CamelliaMapUtils;
@@ -51,7 +52,8 @@ public class FastFailStats {
             //如果错误时间戳在禁用时间范围内，则直接返回null
             //此时去重置一下计数器，这样确保failBanMillis到期之后failCount从0开始计算
             resetFailCount(url);
-            String log = "currentTimeMillis - failTimestamp < failBanMillis[" + failBanMillis + "], immediate return null, key = " + url;
+            //fork 补丁（终审 Critical-1）：url 含 userName/password，进日志前脱敏（计数键仍用原 url，语义零变化）
+            String log = "currentTimeMillis - failTimestamp < failBanMillis[" + failBanMillis + "], immediate return null, key = " + PasswordMaskUtils.maskAddr(url);
             ErrorLogCollector.collect(RedisConnectionHub.class, log);
             return true;
         }
@@ -61,7 +63,8 @@ public class FastFailStats {
             //接下来的failBanMillis时间内，都会直接返回null
             setFailTimestamp(url);
             resetFailCount(url);
-            String log = "failCount > failCountThreshold[" + failCountThreshold + "], immediate return null, key = " + url;
+            //fork 补丁（终审 Critical-1）：同上，日志里的 url 脱敏
+            String log = "failCount > failCountThreshold[" + failCountThreshold + "], immediate return null, key = " + PasswordMaskUtils.maskAddr(url);
             ErrorLogCollector.collect(RedisConnectionHub.class, log);
             return true;
         }

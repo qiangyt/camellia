@@ -81,6 +81,10 @@ public final class LuaScriptGate {
         this.matcher = matcher;
         this.registry = registry;
         this.gateApplicable = gateApplicable;
+        //启动期显式加载 tree-sitter grammar（终审 Important-6）：平台不符/缺 .so 在 gate 构造时
+        //fail-fast 拒启动，不等首个 EVAL 才暴露。生产单例在 CommandsRouter 类加载时初始化——
+        //等价于代理启动期；幂等（类初始化只发生一次）
+        LuaSyntaxParser.ensureLoaded();
     }
 
     /**

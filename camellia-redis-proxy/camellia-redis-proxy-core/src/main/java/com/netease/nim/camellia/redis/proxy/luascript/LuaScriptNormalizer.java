@@ -8,7 +8,9 @@ import java.security.NoSuchAlgorithmException;
  * Lua 脚本规范化器——canonical 规范化定义 v1。
  *
  * <p>定义的文字真源是 0.4a 交付物 docs/redisson-script-survey/collect.py 文件头（采集脚本与本类是
- * 同一份定义的两个实现，一致性由 LuaNormalizerConsistencyTest 对 CSV 全量 307 行逐行钉住）。要点：
+ * 同一份定义的两个实现，一致性由 LuaNormalizerConsistencyTest 对 CSV 审计全集逐行钉住——462 行 =
+ * 解锁/强制解锁 307 + 加锁 154 有脚本行共 461 行全对账，文件另有 1 行无脚本；终审 Minor-10 起加锁
+ * 区段并入逐行对账，此前只有预置规则 digest 层对账）。要点：
  * <ol>
  *   <li>\r\n 与 \r 归一为 \n；</li>
  *   <li>区分 Lua 字符串字面量内外：单/双引号串（支持 \ 转义、转义序列原样保留不解释）与

@@ -2,7 +2,6 @@ package com.netease.nim.camellia.redis.proxy.plugin.permission;
 
 import com.netease.nim.camellia.redis.proxy.command.CommandContext;
 import com.netease.nim.camellia.redis.proxy.conf.ProxyDynamicConf;
-import com.netease.nim.camellia.redis.proxy.enums.RedisCommand;
 import com.netease.nim.camellia.redis.proxy.plugin.*;
 import com.netease.nim.camellia.redis.proxy.util.ErrorLogCollector;
 
@@ -38,8 +37,10 @@ public class ReadOnlyProxyPlugin implements ProxyPlugin {
             if (!enable) {
                 return ProxyPluginResponse.SUCCESS;
             }
-            RedisCommand redisCommand = request.getCommand().getRedisCommand();
-            if (redisCommand.getType() != RedisCommand.Type.READ) {
+            //fork 补丁（终审 Important-5）：读写判断走 isWriteCommand——SORT 带 STORE、
+            //GEORADIUS/GEORADIUSBYMEMBER 带 STORE/STOREDIST 的变体按参数判写（枚举类型表达不了
+            //「按参数变读写」），只看枚举会把 STORE 写当只读放过（converter 在插件链最后，补救太晚）
+            if (request.getCommand().isWriteCommand()) {
                 return FORBIDDEN;
             }
             return ProxyPluginResponse.SUCCESS;

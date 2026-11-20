@@ -95,7 +95,9 @@ public class ProxyDynamicConf {
                 } else {
                     ProxyDynamicConf.conf = newConf;
                     if (logger.isInfoEnabled()) {
-                        logger.info("ProxyDynamicConf updated, conf.size = {}, conf = {}", newConf.size(), newConf);
+                        //fork 补丁（终审 Critical-1）：newConf 原样进日志会把 admin.api.key 等敏感值带出——
+                        //打日志前按敏感键名脱敏（见 maskConfForLog），conf 本体与回调仍用原值，零行为变化
+                        logger.info("ProxyDynamicConf updated, conf.size = {}, conf = {}", newConf.size(), maskConfForLog(newConf));
                     }
                     clearCache();
                     triggerCallback();
@@ -119,6 +121,28 @@ public class ProxyDynamicConf {
                 logger.error("DynamicConfCallback callback error", e);
             }
         }
+    }
+
+    /**
+     * fork 补丁（终审 Critical-1）：日志用的配置视图——键名命中敏感清单（大小写不敏感）的值置换
+     * 为 {@code ***}，其余键值原样（可观测性保留，不整 map 藏掉）。只影响日志输出，
+     * {@link #conf} 本体与取值/回调链路仍用原值。
+     */
+    static Map<String, String> maskConfForLog(Map<String, String> conf) {
+        Map<String, String> masked = new LinkedHashMap<>(conf.size());
+        for (Map.Entry<String, String> entry : conf.entrySet()) {
+            if (isSensitiveKey(entry.getKey())) {
+                masked.put(entry.getKey(), "***");
+            } else {
+                masked.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return masked;
+    }
+
+    //敏感键清单（当前只有管理面 API key；后续新增敏感配置在此追加）
+    private static boolean isSensitiveKey(String key) {
+        return "admin.api.key".equalsIgnoreCase(key);
     }
 
     //清空缓存

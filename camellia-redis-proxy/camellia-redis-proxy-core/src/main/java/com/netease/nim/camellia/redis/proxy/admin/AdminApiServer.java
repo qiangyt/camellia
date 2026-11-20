@@ -15,6 +15,8 @@ import io.netty.handler.codec.http.HttpServerCodec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.TimeUnit;
+
 /**
  * 管理 API 服务器（定案 50）：独立 Netty HTTP 端口（仅栈网络可达——部署面不对外暴露该端口），
  * 承载路由的 PUT/DELETE/GET/validate（见 {@link RouteAdminHandler} 的 HTTP 契约），
@@ -64,46 +66,59 @@ public class AdminApiServer {
     /**
      * 启动：绑定管理端口。建连验证依赖 RedisConnectionHub 的上游 event loop，
      * 这里确保 hub 已初始化（hub.init 幂等——与 UpstreamRedisClientTemplateFactory 的装配顺序无关，
-     * 后到的一方只会收到 duplicate init 警告）。
+     * 后到的一方只会收到 duplicate init 警告）。绑定失败（端口占用等）时清理已建的线程组再抛出，
+     * 不留泄漏的 event loop 线程。
      */
     public void start() throws InterruptedException {
         RedisConnectionHub.getInstance().init();
         bossGroup = new NioEventLoopGroup(1, new CamelliaThreadFactory("camellia-admin-api-boss"));
         workerGroup = new NioEventLoopGroup(1, new CamelliaThreadFactory("camellia-admin-api-worker"));
-        ServerBootstrap bootstrap = new ServerBootstrap();
-        bootstrap.group(bossGroup, workerGroup)
-                .channel(NioServerSocketChannel.class)
-                .option(ChannelOption.SO_BACKLOG, 128)
-                .childOption(ChannelOption.TCP_NODELAY, true)
-                .childOption(ChannelOption.SO_KEEPALIVE, true)
-                .childHandler(new ChannelInitializer<SocketChannel>() {
-                    @Override
-                    protected void initChannel(SocketChannel channel) {
-                        channel.pipeline()
-                                .addLast(new HttpServerCodec())
-                                .addLast(new HttpObjectAggregator(1024 * 1024))
-                                .addLast(authHandler)
-                                .addLast(routeHandler);
-                    }
-                });
-        serverChannel = bootstrap.bind(port).sync().channel();
+        try {
+            ServerBootstrap bootstrap = new ServerBootstrap();
+            bootstrap.group(bossGroup, workerGroup)
+                    .channel(NioServerSocketChannel.class)
+                    .option(ChannelOption.SO_BACKLOG, 128)
+                    .childOption(ChannelOption.TCP_NODELAY, true)
+                    .childOption(ChannelOption.SO_KEEPALIVE, true)
+                    .childHandler(new ChannelInitializer<SocketChannel>() {
+                        @Override
+                        protected void initChannel(SocketChannel channel) {
+                            channel.pipeline()
+                                    .addLast(new HttpServerCodec())
+                                    .addLast(new HttpObjectAggregator(1024 * 1024))
+                                    .addLast(authHandler)
+                                    .addLast(routeHandler);
+                        }
+                    });
+            serverChannel = bootstrap.bind(port).sync().channel();
+        } catch (Exception e) {
+            //绑定失败：线程组是本方法建的，必须自己收掉再抛（终审 Minor-9——否则两个 event loop 线程组泄漏）
+            shutdownGroupsQuietly();
+            throw e;
+        }
         logger.info("[admin-api] AdminApiServer started, port = {}, route.count = {}", port, store.getAll().size());
     }
 
     /**
-     * 停止：关监听、关 IO 线程、关业务 executor
+     * 停止：关监听、关业务 executor（限时等在手任务收尾）、关 IO 线程（限时等优雅关闭完成）。
+     * 各步限时（5s）——停机不被卡死的连接/任务无限拖住，超时即返回（线程组随后被 JVM 回收）。
      */
     public void stop() {
         routeHandler.shutdown();
         if (serverChannel != null) {
             serverChannel.close();
         }
+        shutdownGroupsQuietly();
+        logger.info("[admin-api] AdminApiServer stopped, port = {}", port);
+    }
+
+    //限时关闭两个 event loop 线程组（shutdownGracefully + 限时等待完成；不 sync——中断/超时不当失败抛出）
+    private void shutdownGroupsQuietly() {
         if (bossGroup != null) {
-            bossGroup.shutdownGracefully();
+            bossGroup.shutdownGracefully().awaitUninterruptibly(5, TimeUnit.SECONDS);
         }
         if (workerGroup != null) {
-            workerGroup.shutdownGracefully();
+            workerGroup.shutdownGracefully().awaitUninterruptibly(5, TimeUnit.SECONDS);
         }
-        logger.info("[admin-api] AdminApiServer stopped, port = {}", port);
     }
 }

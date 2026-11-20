@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link #updateRoute}/{@link #removeRoute} 走既有 ResourceTableUpdateCallback/RemoveCallback 回调路径。
  *
  * <p>身份模型（spec 定案）：bid 恒为 1，bgroup = slotId；消费方拿 slot 凭证（slotUser/slotPassword）
- * AUTH 到代理，命中即路由到对应 slot。kailash-camellia 集成（后续 Task 2.x）按此装配。
+ * AUTH 到代理，命中即路由到对应 slot。kailash-camellia 集成已按此装配（proxy 进程由 kailash 部署，
+ * 本 provider 即其路由配置源）。
  *
  * <p>资源 URL 由 {@link #buildResource} 统一构造：backendUrl 只取 scheme/host/port，
  * db/slot 凭证/helper 凭证来自路由记录本体；helper 凭证以 URL 参数（helperUserName/helperPassword）

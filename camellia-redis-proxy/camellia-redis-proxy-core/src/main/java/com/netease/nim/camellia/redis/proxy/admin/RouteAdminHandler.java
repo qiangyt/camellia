@@ -462,9 +462,17 @@ public class RouteAdminHandler extends SimpleChannelInboundHandler<FullHttpReque
     }
 
     /**
-     * 关停 handler 的业务 executor（AdminApiServer.stop 时调用）
+     * 关停 handler 的业务 executor（AdminApiServer.stop 时调用）：shutdown 后限时（5s）等在手
+     * 请求（如 PUT 建连验证）收尾——超时即返回并留痕，不无限拖住停机（终审 Minor-9）
      */
     public void shutdown() {
         executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                logger.warn("[admin-api] handler executor not terminated in 5s, pending tasks abandoned");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

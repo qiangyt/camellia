@@ -133,9 +133,9 @@ public class RedisClusterClient implements IUpstreamClient {
     /**
      * 写命令必须路由到master节点（读命令在redis-cluster-slaves资源下可以分摊到slave节点）
      *
-     * <p>fork 补丁（plan Task 0.4 Step 5，spec §11）：参数从 RedisCommand 枚举改为 Command 实例——
-     * SORT/GEO 带 STORE 的实例被 ns 形态 converter 标记为写命令（{@link Command#isWriteCommand()}），
-     * 也要路由到 master；只看枚举类型会把 STORE 写当只读分摊到 slave。
+     * <p>fork 补丁（plan Task 0.4 Step 5，spec §11；终审 Important-5 起写判定内建于 isWriteCommand）：
+     * 参数从 RedisCommand 枚举改为 Command 实例——SORT/GEO 带 STORE 的实例按参数判写
+     * （{@link Command#isWriteCommand()}），也要路由到 master；只看枚举类型会把 STORE 写当只读分摊到 slave。
      *
      * @param command 命令实例
      * @return 是否必须路由到master

@@ -20,7 +20,8 @@ import java.util.List;
  *       原命令参数反向剥回逻辑值之前拷走，见 TransactionRecordEntry 的 javadoc）。
  *       不以 isInTransaction 标志为门——pipeline 场景下客户端把 EXEC 一起发出时，
  *       上游 client 在发送 EXEC 时就已翻转事务标志，后到的 QUEUED 回复仍要记录；</li>
- *   <li>MULTI 回复 → 清空记录（新事务干净起点）；</li>
+ *   <li>MULTI 回复 OK → 清空记录（新事务干净起点）；嵌套 MULTI 回 ErrorReply 不清——
+ *       事务仍在进行，已记录的命令不能丢（终审 Important-4）；</li>
  *   <li>DISCARD 回复 → 清空记录（事务放弃，spec 定案 31「DISCARD 清理」）；</li>
  *   <li>EXEC 回复 → 按事务记录重整回复数组：真实命令条目的回复项逐项交给注册的转换器做
  *       响应侧转换（keyConverter 的 reverseConvert 剥前缀等，含 XREAD/XREADGROUP 响应剥
@@ -79,7 +80,12 @@ public class TransactionUtils {
         }
         RedisCommand redisCommand = command.getRedisCommand();
         if (redisCommand == RedisCommand.MULTI) {
-            channelInfo.clearTransactionRecord();
+            //只有 MULTI 真正成功开始新事务（回复 +OK）才清空记录拿干净起点；嵌套 MULTI 回
+            // ErrorReply（Redis 报 MULTI calls can not be nested）——事务仍在进行，已记录的
+            // QUEUED 命令一条都不能丢（终审 Important-4：清了会导致 EXEC 配对失真、逐项转换错位）
+            if (reply instanceof StatusReply && RedisKeyword.OK.name().equals(((StatusReply) reply).getStatus())) {
+                channelInfo.clearTransactionRecord();
+            }
             return reply;
         }
         if (redisCommand == RedisCommand.DISCARD) {

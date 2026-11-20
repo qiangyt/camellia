@@ -20,9 +20,9 @@ public class RedisConnectionAddr {
     //建连时先用 helper 用户 AUTH -> PING -> SELECT(路由固定 db)，再 AUTH 业务用户。
     //两个字段要么都为 null（走原来的单阶段认证），要么都不为 null（启用两阶段认证），
     //只配一个属于配置错误，在构造时直接报错，不允许静默降级成单阶段。
-    //【留痕/划界】本字段只是两阶段认证的传输层能力；生产启用入口 = 管理 API 的内部路由存储写入侧
-    //（Task 0.3 的 RedisResourceUtil/RedisStandaloneClient 接线，把 helper 凭证写进 addr），
-    //当前（Task 0.2）只有测试直构造带字段的 addr，资源解析链尚未接线。
+    //【留痕/划界】本字段只是两阶段认证的传输层能力；生产启用入口 = 管理 API 的内部路由存储
+    //（AdminRouteConfProvider.buildResource 把 helper 凭证写进资源 URL 参数，RedisResourceUtil
+    //解析后由 RedisStandaloneClient 接线进 addr——该链路已落地，TwoPhaseAuthTest 钉住行为）。
     private final String helperUserName;
     private final String helperPassword;
 

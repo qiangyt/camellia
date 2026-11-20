@@ -28,7 +28,8 @@
     },
     {
       "param": "ARGV[4]",
-      "action": "keep-original"
+      "action": "keep-original",
+      "allowedValues": ["publish", "spublish"]
     }
   ],
   "members": [

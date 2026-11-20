@@ -448,6 +448,46 @@ public class ExecTransformTest {
     }
 
     // ==================================================================================
+    // 嵌套 MULTI（终审 Important-4）：ErrorReply 不清记录，EXEC 配对/逐项转换不受影响
+    // ==================================================================================
+
+    @Test
+    public void nestedMultiError_keepsRecord_execRepliesStillCorrect() {
+        ChannelInfo channelInfo = channelInfo();
+        multi(channelInfo);
+
+        //MULTI → KEYS → 嵌套 MULTI(错) → GET → EXEC：真实回复链路（replyCompleted）
+        Command keys = converted(channelInfo, "KEYS", "logical:*");
+        Command get = converted(channelInfo, "GET", "logical:foo");
+        queued(keys);
+        //嵌套 MULTI：上游回 ErrorReply（Redis 报 MULTI calls can not be nested）
+        Command nestedMulti = cmd("MULTI");
+        nestedMulti.setChannelInfo(channelInfo);
+        CommandTask nestedTask = new CommandTask(channelInfo.getCommandTaskQueue(), nestedMulti, PLUGINS);
+        ErrorReply nestedError = new ErrorReply("ERR MULTI calls can not be nested");
+        nestedTask.replyCompleted(nestedError, false);
+        Assert.assertSame("嵌套 MULTI 的错误回复原样透传", nestedError, nestedTask.getReply());
+        //记录未被清：仍是 1 条（KEYS），后续 QUEUED 继续追加
+        Assert.assertEquals("嵌套 MULTI 不得清空事务记录", 1, channelInfo.getTransactionRecordSize());
+        queued(get);
+        Assert.assertEquals(2, channelInfo.getTransactionRecordSize());
+
+        //EXEC：回复数 = 2（KEYS/GET），KEYS 项剥前缀、GET 项 value 原样——配对与逐项转换都正确
+        MultiBulkReply keysReply = new MultiBulkReply(new Reply[]{
+                new BulkReply(bytes("p1|k1")), new BulkReply(bytes("p1|k2"))});
+        BulkReply getValue = new BulkReply(bytes("value-foo"));
+        Reply clientReply = exec(channelInfo, new MultiBulkReply(new Reply[]{keysReply, getValue}));
+
+        Reply[] replies = ((MultiBulkReply) clientReply).getReplies();
+        Assert.assertEquals("EXEC 回复数必须等于事务内命令数（嵌套 MULTI 不占位）", 2, replies.length);
+        Reply[] keyReplies = ((MultiBulkReply) replies[0]).getReplies();
+        Assert.assertEquals("k1", str(((BulkReply) keyReplies[0]).getRaw()));
+        Assert.assertEquals("k2", str(((BulkReply) keyReplies[1]).getRaw()));
+        Assert.assertEquals("value-foo", str(((BulkReply) replies[1]).getRaw()));
+        Assert.assertEquals(0, channelInfo.getTransactionRecordSize());
+    }
+
+    // ==================================================================================
     // 非事务路径：XREAD/XREADGROUP 响应剥 stream 名（含 NIL 回复不炸）
     // ==================================================================================
 

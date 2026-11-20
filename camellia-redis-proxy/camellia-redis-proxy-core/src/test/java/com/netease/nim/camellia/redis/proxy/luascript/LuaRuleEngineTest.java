@@ -423,13 +423,14 @@ public class LuaRuleEngineTest {
         byte[] k2 = "chan".getBytes(StandardCharsets.UTF_8);
         byte[] k3 = "latch".getBytes(StandardCharsets.UTF_8);
         byte[] a1 = "v1".getBytes(StandardCharsets.UTF_8);
+        byte[] publish = "publish".getBytes(StandardCharsets.UTF_8);
         byte[] a5 = "v5".getBytes(StandardCharsets.UTF_8);
         Command command = new Command(new byte[][]{
                 "EVAL".getBytes(StandardCharsets.UTF_8),
                 UNLOCK_INNER_3KEYS_DYNAMIC.getBytes(StandardCharsets.UTF_8),
                 "3".getBytes(StandardCharsets.UTF_8),
-                k1, k2, k3, "v1".getBytes(StandardCharsets.UTF_8), "v2".getBytes(StandardCharsets.UTF_8),
-                "v3".getBytes(StandardCharsets.UTF_8), "v4".getBytes(StandardCharsets.UTF_8), a5});
+                k1, k2, k3, a1, "v2".getBytes(StandardCharsets.UTF_8),
+                "v3".getBytes(StandardCharsets.UTF_8), publish, a5});
 
         LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
         ErrorReply reply = gate.intercept(channel(1L, "slot-3"), command);
@@ -439,7 +440,86 @@ public class LuaRuleEngineTest {
         Assert.assertSame("KEYS[1] 逐字节不变", k1, out[3]);
         Assert.assertEquals("KEYS[2]（channel）加前缀", "1|slot-3|chan", str(out[4]));
         Assert.assertSame("KEYS[3] 逐字节不变", k3, out[5]);
+        Assert.assertSame("ARGV[4]（动态命令位）合法值逐字节不变", publish, out[9]);
         Assert.assertSame("ARGV[5] 逐字节不变（位置 = 3 + numkeys + 5，下标 10）", a5, out[10]);
+    }
+
+    // ==================================================================================
+    // 动态命令位运行时校验（终审 Critical-2：ARGV 命令位换任意命令必须整脚本拒）
+    // ==================================================================================
+
+    private static final String FORCE_UNLOCK_2KEYS_DYNAMIC =
+            "if (redis.call('del', KEYS[1]) == 1) then redis.call(ARGV[2], KEYS[2], ARGV[1]); return 1 else return 0 end";
+
+    @Test
+    public void dynamicCommandPosition_outOfAllowedSet_rejected() {
+        //AST 命中规则 ≠ 参数命令面可控：ARGV[2] 声明为命令名位（合法集 publish/spublish），
+        //客户端把它换成 SET/INFO/CONFIG 都必须整脚本拒（fail-closed），错误串与其他拒绝统一
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
+        Assert.assertEquals("redisson-force-unlock-2keys-dynamic-publish",
+                matcherOf(presetRules()).match(FORCE_UNLOCK_2KEYS_DYNAMIC).getId());
+        for (String illegal : new String[]{"set", "INFO", "CONFIG", "keys", "eval"}) {
+            ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                    cmd("EVAL", FORCE_UNLOCK_2KEYS_DYNAMIC, "2", "k1", "k2", "payload", illegal));
+            Assert.assertNotNull("动态命令位非法值必须拒: " + illegal, reply);
+            Assert.assertEquals("ERR lua script is not registered", reply.getError());
+        }
+    }
+
+    @Test
+    public void dynamicCommandPosition_allowedValues_passCaseInsensitive() {
+        //合法集大小写不敏感：publish/PUBLISH/spublish/SPUBLISH 都放行，且命令位参数逐字节原样
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
+        for (String legal : new String[]{"publish", "PUBLISH", "spublish", "SPUBLISH"}) {
+            byte[] commandArg = legal.getBytes(StandardCharsets.UTF_8);
+            Command command = new Command(new byte[][]{
+                    "EVAL".getBytes(StandardCharsets.UTF_8),
+                    FORCE_UNLOCK_2KEYS_DYNAMIC.getBytes(StandardCharsets.UTF_8),
+                    "2".getBytes(StandardCharsets.UTF_8),
+                    "k1".getBytes(StandardCharsets.UTF_8), "k2".getBytes(StandardCharsets.UTF_8),
+                    "payload".getBytes(StandardCharsets.UTF_8), commandArg});
+            ErrorReply reply = gate.intercept(channel(1L, "slot-1"), command);
+            Assert.assertNull("动态命令位合法值必须放行: " + legal, reply);
+            //ARGV[2] 位置 = 2 + numkeys(2) + 2 = 下标 6；keep-original 逐字节不变（同实例）
+            Assert.assertSame("命令位参数 keep-original 逐字节不变", commandArg, command.getObjects()[6]);
+        }
+    }
+
+    @Test
+    public void dynamicCommandPosition_allowedValuesOnKeys_rejectedToo() {
+        //schema 正交性：allowedValues 声明在 KEYS 位同样生效（规则 JSON 目前只用在 ARGV 命令位，
+        //但校验机制按 operation 生效，不按参数类别放宽）
+        LuaRule seqRule = rule("seq-keys-allowed",
+                matchCallSequence("publish"),
+                new LuaRuleOperation("KEYS[1]", LuaRuleAction.KEEP_ORIGINAL, List.of("chan-a")),
+                op("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL));
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(new LuaRuleRepository(List.of(seqRule))), new ScriptShaRegistry(64));
+
+        ErrorReply pass = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", "redis.call('publish', KEYS[1], ARGV[1])", "1", "chan-a", "v"));
+        Assert.assertNull("值在合法集内放行", pass);
+
+        ErrorReply reject = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", "redis.call('publish', KEYS[1], ARGV[1])", "1", "chan-b", "v"));
+        Assert.assertNotNull("值不在合法集内整脚本拒", reject);
+        Assert.assertEquals("ERR lua script is not registered", reject.getError());
+    }
+
+    @Test
+    public void ruleLoad_emptyAllowedValues_rejected() {
+        //加载期 schema 校验：allowedValues 声明了就不许是空集/含空串（空约束是规则文件错误）
+        try {
+            new LuaRuleOperation("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL, List.of());
+            Assert.fail("空 allowedValues 必须在构造期失败");
+        } catch (IllegalArgumentException expected) {
+            //expected
+        }
+        try {
+            new LuaRuleOperation("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL, java.util.Arrays.asList("publish", ""));
+            Assert.fail("含空串的 allowedValues 必须在构造期失败");
+        } catch (IllegalArgumentException expected) {
+            //expected
+        }
     }
 
     @Test
@@ -482,6 +562,21 @@ public class LuaRuleEngineTest {
         Command foreign = cmd("EVAL", "redis.call('publish', KEYS[1], ARGV[1])", "1", "2|slot-x|chan", "v");
         Assert.assertNull(gate.intercept(channel(1L, "slot-7"), foreign));
         Assert.assertEquals("不是自己 slot 的前缀不许剥（原样保留）", "2|slot-x|chan", str(foreign.getObjects()[3]));
+    }
+
+    @Test
+    public void stripSlotPrefix_valueEqualsPrefix_stripsToEmpty() {
+        //终审 Minor-8 定案：值恰好等于前缀也是「自己的前缀」，剥成空 byte[]（>= 而非 >）——
+        //空值继续由下游命令语法拒，不因等值边界把带前缀语义的值原样放行
+        LuaRule stripRule = rule("strip-equal",
+                matchCallSequence("publish"),
+                op("KEYS[1]", LuaRuleAction.STRIP_SLOT_PREFIX),
+                op("ARGV[1]", LuaRuleAction.KEEP_ORIGINAL));
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(new LuaRuleRepository(List.of(stripRule))), new ScriptShaRegistry(64));
+
+        Command command = cmd("EVAL", "redis.call('publish', KEYS[1], ARGV[1])", "1", "1|slot-7|", "v");
+        Assert.assertNull(gate.intercept(channel(1L, "slot-7"), command));
+        Assert.assertEquals("前缀等值必须剥成空串", 0, command.getObjects()[3].length);
     }
 
     // ==================================================================================
@@ -804,6 +899,44 @@ public class LuaRuleEngineTest {
     public void gateSingleton_loadsPresetRules() {
         LuaScriptGate gate = LuaScriptGate.getInstance();
         Assert.assertSame("单例", gate, LuaScriptGate.getInstance());
+    }
+
+    // ==================================================================================
+    // grammar .so 启动期加载（终审 Important-6）：平台不符/资源缺失 fail-fast
+    // ==================================================================================
+
+    @Test
+    public void grammarLoad_platformMismatch_failFastWithPlatformGuidance() {
+        //注入非 linux-x86_64 平台形态：ISE 消息必须带平台指引（补产物流程），不许静默降级。
+        //真平台验证：linux/amd64 由本套件全量（每次 gate 构造/parse）覆盖；arm64 无环境——留档建议见终审报告
+        try {
+            LuaSyntaxParser.loadLanguageFor("SunOS", "sparc", "luascript/native/linux-x86_64/libtree-sitter-lua-wx.so");
+            Assert.fail("平台不符必须抛 ISE 拒启动");
+        } catch (IllegalStateException e) {
+            Assert.assertTrue("错误信息含当前平台事实: " + e.getMessage(),
+                    e.getMessage().contains("os=sunos") && e.getMessage().contains("arch=sparc"));
+            Assert.assertTrue("错误信息含 linux-x86_64 产物指引", e.getMessage().contains("linux-x86_64"));
+            Assert.assertTrue("错误信息含补产物流程指引", e.getMessage().contains("lua-grammar/README.md"));
+        }
+    }
+
+    @Test
+    public void grammarLoad_missingResource_failFast() {
+        //注入缺失资源名（平台合法）：ISE 指明缺失的资源，fail-fast 不降级
+        try {
+            LuaSyntaxParser.loadLanguageFor("linux", "amd64", "luascript/native/linux-x86_64/not-exist.so");
+            Assert.fail("资源缺失必须抛 ISE 拒启动");
+        } catch (IllegalStateException e) {
+            Assert.assertTrue("错误信息指明缺失资源: " + e.getMessage(),
+                    e.getMessage().contains("luascript/native/linux-x86_64/not-exist.so"));
+        }
+    }
+
+    @Test
+    public void grammarEnsureLoaded_currentPlatformLoadsOnce() {
+        //本机（linux/amd64）ensureLoaded 幂等可用——gate 构造的启动期触发路径在真平台成立
+        LuaSyntaxParser.ensureLoaded();
+        LuaSyntaxParser.ensureLoaded();
     }
 
     // ==================================================================================

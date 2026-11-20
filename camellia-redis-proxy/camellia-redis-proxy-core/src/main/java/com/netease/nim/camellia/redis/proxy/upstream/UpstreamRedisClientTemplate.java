@@ -236,7 +236,7 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
             }
 
             if (command.getChannelInfo().isInTransaction()) {
-                //fork 补丁：写判断走 isWriteCommand——SORT/GEO 的 STORE 变体（被 converter 标记）
+                //fork 补丁：写判断走 isWriteCommand——SORT/GEO 的 STORE 变体（参数级写判定）
                 //也要进 multi-write 重放清单，否则从库缺这条写
                 if (command.isWriteCommand()
                         && redisCommand.getCommandType() != RedisCommand.CommandType.TRANSACTION) {
@@ -511,7 +511,7 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                 }
 
                 CompletableFuture<Reply> future = null;
-                //fork 补丁（plan Task 0.4 Step 5，spec §11）：读写判断走 command.isWriteCommand()，
+                //fork 补丁（plan Task 0.4 Step 5，spec §11；终审 Important-5 起写判定内建于 isWriteCommand）：
                 //SORT/GEO 带 STORE 的实例按写命令选写资源（只看枚举会把 STORE 写发到读资源）
                 if (!command.isWriteCommand()) {
                     Resource resource;
@@ -611,8 +611,8 @@ public class UpstreamRedisClientTemplate implements IUpstreamRedisClientTemplate
                 if (continueOk) continue;
             }
 
-            //fork 补丁（plan Task 0.4 Step 5，spec §11）：读写判断走 command.isWriteCommand()——
-            //SORT/GEO 带 STORE 的实例被 converter 标记为写命令，要按写路由（写资源/master），
+            //fork 补丁（plan Task 0.4 Step 5，spec §11；终审 Important-5 起写判定内建于 isWriteCommand）——
+            //SORT/GEO 带 STORE 的实例要按写路由（写资源/master），
             //只看枚举类型会把 STORE 写当只读发到读资源
             boolean writeCommand = command.isWriteCommand();
             byte[][] args = command.getObjects();

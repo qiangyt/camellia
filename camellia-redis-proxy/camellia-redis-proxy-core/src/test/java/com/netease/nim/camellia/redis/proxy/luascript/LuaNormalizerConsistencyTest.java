@@ -12,19 +12,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * canonical 一致性测试（Task 0.4 Step 2 的 canonical 验证项）：
- * Java 版 {@link LuaScriptNormalizer} 对 0.4a 采集脚本（docs/redisson-script-survey/collect.py
+ * canonical 一致性测试（Task 0.4 Step 2 的 canonical 验证项；终审 Minor-10 起覆盖审计全集）：
+ * Java 版 {@link LuaScriptNormalizer} 对采集脚本（docs/redisson-script-survey/collect.py
  * 同一份 canonical 定义 v1 的 python 实现）产出的 canonical/digest 必须逐行一致。
  *
- * <p>基准：0.4a 交付的 redisson-locks.csv（309 行 = header + 154 tag × 2 方法，其中 307 行有脚本；
- * reviewer 已独立复算 307/307 全对）。CSV 以 classpath 资源随测试分发（docs/ 下为审计留痕原件）。
+ * <p>基准：docs/redisson-script-survey/redisson-locks.csv 审计全集（463 行 = header +
+ * 154 tag × 3 方法 = 462 行，其中 461 行有脚本——解锁/强制解锁 307 行 + 加锁 154 行）。
+ * 加锁 154 行此前只有预置规则 digest 层对账，终审 Minor-10 起并入本测试逐行对账
+ * （CSV 以 classpath 资源随测试分发，与 docs/ 原件逐字节一致）。
  */
 public class LuaNormalizerConsistencyTest {
 
     @Test
     public void canonicalAndDigest_matchCollectedCsv_rowByRow() throws IOException {
         List<String[]> rows = readCsv("luascript/redisson-locks.csv");
-        Assert.assertEquals("CSV 数据行数（154 tag × 2 方法；文件总行数 309 = 本数 + header）", 308, rows.size());
+        Assert.assertEquals("CSV 数据行数（154 tag × 3 方法；文件总行数 463 = 本数 + header）", 462, rows.size());
 
         int checked = 0;
         int mismatch = 0;
@@ -49,7 +51,7 @@ public class LuaNormalizerConsistencyTest {
                 }
             }
         }
-        Assert.assertEquals("有脚本的行数", 307, checked);
+        Assert.assertEquals("有脚本的行数", 461, checked);
         Assert.assertTrue("canonical/digest 不一致行（前 5 条）： " + mismatchDetail, mismatch == 0);
     }
 

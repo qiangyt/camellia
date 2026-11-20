@@ -208,11 +208,13 @@ public class RedisConnectionHub {
             if (connection != null && connection.isValid()) {
                 return connection;
             }
-            String log = "get RedisConnection fail, url = " + url;
+            //fork 补丁（终审 Critical-1）：url 含 slotUser:slotPassword，进日志前必须经 PasswordMaskUtils.maskAddr 脱敏
+            String log = "get RedisConnection fail, url = " + PasswordMaskUtils.maskAddr(url);
             ErrorLogCollector.collect(RedisConnectionHub.class, log);
             return null;
         } catch (Exception e) {
-            ErrorLogCollector.collect(RedisConnectionHub.class, "get RedisConnection error, addr = " + addr.getUrl(), e);
+            //fork 补丁（终审 Critical-1）：同上——异常路径的 addr.getUrl() 同样含 slot 密码，脱敏后再收集
+            ErrorLogCollector.collect(RedisConnectionHub.class, "get RedisConnection error, addr = " + PasswordMaskUtils.maskAddr(addr.getUrl()), e);
             return null;
         }
     }

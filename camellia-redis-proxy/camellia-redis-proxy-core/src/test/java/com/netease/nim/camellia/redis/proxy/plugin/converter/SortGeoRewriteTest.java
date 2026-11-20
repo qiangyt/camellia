@@ -16,12 +16,14 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>覆盖：SORT/SORT_RO 的 {@code BY nosort} 与 {@code GET #} 原样（assertSame 纪律，
  * 0.4c 同款——不改写就不换数组实例）；{@code pattern->field} 只改 {@code ->} 前 key pattern 段、
- * field 段逐字节不动；普通 pattern 整体转换；STORE 目标 key 转换并置写标记
- * （{@link Command#isWriteCommand()}——路由/传播按写命令处理）；不带 STORE 的 SORT 保持只读；
- * SORT_RO 不处理 STORE（spec §11「_RO 无 STORE」）；GEORADIUS/GEORADIUSBYMEMBER 的
- * STORE/STOREDIST 同款；GEO _RO 无 STORE；回复侧 round-trip 还原逻辑参数；
- * channel-only converter 形态下全部参数逐字节不变且不置写标记（定案 26 边界：改写逻辑走
- * converter 接口，channel-only 对 key 返回原值、天然无操作）；无 keyConverter 时零改动。
+ * field 段逐字节不动；普通 pattern 整体转换；STORE 目标 key 转换（写判定自终审 Important-5 起
+ * 内建于 {@link Command#isWriteCommand()} 的参数级解析——不再由 converter 置标记，与改写是否
+ * 发生解耦）；不带 STORE 的 SORT 保持只读；SORT_RO 不处理 STORE（spec §11「_RO 无 STORE」）；
+ * GEORADIUS/GEORADIUSBYMEMBER 的 STORE/STOREDIST 同款；GEO _RO 无 STORE；回复侧 round-trip
+ * 还原逻辑参数；channel-only converter 形态下全部参数逐字节不变（定案 26 边界：改写逻辑走
+ * converter 接口，channel-only 对 key 返回原值、天然无操作——但 STORE 写判定不再依赖改写发生，
+ * 见 {@link com.netease.nim.camellia.redis.proxy.plugin.StoreWritePluginOrderTest}）；无 keyConverter
+ * 时零改动（写判定同样内建生效）。
  *
  * <p>全部纯 JVM 单测，不需要 Redis。
  */
@@ -136,6 +138,40 @@ public class SortGeoRewriteTest {
         Assert.assertSame(nosort, command.getObjects()[3]);
     }
 
+    // ==================================================================================
+    // 特殊值上下文（终审 Important-7）：BY 只跳 nosort、GET 只跳 #
+    // ==================================================================================
+
+    @Test
+    public void sort_getNosort_treatedAsPattern() {
+        //GET nosort：nosort 只在 BY 上下文是特殊值，GET 位置它是普通 pattern——当 pattern 改写
+        Converters converters = nsConverters();
+        byte[] nosort = bytes("nosort");
+        Command command = convertRequest(converters, cmdRef(new byte[][]{
+                bytes("SORT"), bytes("k"), bytes("GET"), nosort}));
+        Assert.assertEquals("GET nosort 按普通 pattern 转换", "p1|nosort", arg(command, 3));
+    }
+
+    @Test
+    public void sort_byHash_treatedAsPattern() {
+        //BY #：# 只在 GET 上下文是特殊值，BY 位置它是普通 pattern（合法语法）——当 pattern 改写
+        Converters converters = nsConverters();
+        byte[] hash = bytes("#");
+        Command command = convertRequest(converters, cmdRef(new byte[][]{
+                bytes("SORT"), bytes("k"), bytes("BY"), hash}));
+        Assert.assertEquals("BY # 按普通 pattern 转换", "p1|#", arg(command, 3));
+        //对照：GET # 仍原样（上下文内特殊值）
+        byte[] getHash = bytes("#");
+        Command control = convertRequest(converters, cmdRef(new byte[][]{
+                bytes("SORT"), bytes("k"), bytes("GET"), getHash}));
+        Assert.assertSame("GET # 仍原实例返回", getHash, control.getObjects()[3]);
+        //对照：BY nosort 仍原样
+        byte[] byNosort = bytes("nosort");
+        Command control2 = convertRequest(converters, cmdRef(new byte[][]{
+                bytes("SORT"), bytes("k"), bytes("BY"), byNosort}));
+        Assert.assertSame("BY nosort 仍原实例返回", byNosort, control2.getObjects()[3]);
+    }
+
     @Test
     public void sort_getHash_keptAsIs() {
         Converters converters = nsConverters();
@@ -199,7 +235,7 @@ public class SortGeoRewriteTest {
         Command command = convertRequest(converters, "SORT", "logical:list", "BY", "nosort", "STORE", "logical:dst");
 
         Assert.assertEquals("p1|logical:dst", arg(command, 5));
-        //STORE 使命令从读变读写（spec §11「STORE 改目标 key 并修正读写标记」）
+        //STORE 使命令从读变读写（spec §11；终审 Important-5 起写判定内建于 isWriteCommand 参数级解析）
         Assert.assertTrue(command.isWriteCommand());
     }
 
@@ -289,11 +325,13 @@ public class SortGeoRewriteTest {
     }
 
     // ==================================================================================
-    // 边界：channel-only converter 形态（定案 26/49）——全部参数逐字节不变、不置写标记
+    // 边界：channel-only converter 形态（定案 26/49）——全部参数逐字节不变；
+    // STORE 写判定自终审 Important-5 起内建于 isWriteCommand（与改写是否发生解耦，
+    // STORE 变体真实写后端，按写路由/门禁更正确），真实插件顺序行为见 StoreWritePluginOrderTest
     // ==================================================================================
 
     @Test
-    public void channelOnlyConverter_sortAndGeo_untouchedAndNotMarked() {
+    public void channelOnlyConverter_sortAndGeo_argsUntouched() {
         ConverterConfig config = new ConverterConfig();
         config.setKeyConverter(new ChannelOnlyKeyConverter());
         Converters converters = new Converters(config);
@@ -308,7 +346,8 @@ public class SortGeoRewriteTest {
         Assert.assertSame(byPattern, sort.getObjects()[3]);
         Assert.assertSame(getPattern, sort.getObjects()[5]);
         Assert.assertSame(dst, sort.getObjects()[7]);
-        Assert.assertFalse(sort.isWriteCommand());
+        //写判定不再依赖 converter 改写发生：STORE 变体恒判写（channel-only 形态同样按写路由）
+        Assert.assertTrue(sort.isWriteCommand());
 
         byte[] geoKey = bytes("k");
         byte[] geoDst = bytes("d");
@@ -316,7 +355,12 @@ public class SortGeoRewriteTest {
                 bytes("GEORADIUS"), geoKey, bytes("1"), bytes("1"), bytes("10"), bytes("m"), bytes("STORE"), geoDst}));
         Assert.assertSame(geoKey, geo.getObjects()[1]);
         Assert.assertSame(geoDst, geo.getObjects()[7]);
-        Assert.assertFalse(geo.isWriteCommand());
+        Assert.assertTrue(geo.isWriteCommand());
+
+        //不带 STORE 的对照：channel-only 下仍是读
+        Command sortPlain = convertRequest(converters, cmdRef(new byte[][]{
+                bytes("SORT"), bytes("k"), bytes("ALPHA")}));
+        Assert.assertFalse(sortPlain.isWriteCommand());
     }
 
     // ==================================================================================
@@ -334,6 +378,7 @@ public class SortGeoRewriteTest {
         Assert.assertSame(key, sort.getObjects()[1]);
         Assert.assertSame(pattern, sort.getObjects()[3]);
         Assert.assertSame(dst, sort.getObjects()[5]);
-        Assert.assertFalse(sort.isWriteCommand());
+        //无 keyConverter 零改写，但 STORE 写判定内建于 isWriteCommand、与 converter 无关
+        Assert.assertTrue(sort.isWriteCommand());
     }
 }
