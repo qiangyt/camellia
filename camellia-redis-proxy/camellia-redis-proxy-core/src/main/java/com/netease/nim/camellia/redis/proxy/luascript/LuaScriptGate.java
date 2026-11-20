@@ -3,17 +3,29 @@ package com.netease.nim.camellia.redis.proxy.luascript;
 import com.netease.nim.camellia.redis.proxy.command.Command;
 import com.netease.nim.camellia.redis.proxy.enums.RedisCommand;
 import com.netease.nim.camellia.redis.proxy.netty.ChannelInfo;
+import com.netease.nim.camellia.redis.proxy.plugin.converter.ChannelOnlyKeyConverter;
 import com.netease.nim.camellia.redis.proxy.reply.ErrorReply;
+import com.netease.nim.camellia.redis.proxy.util.BeanInitUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
+import java.util.function.BooleanSupplier;
 
 /**
  * Lua 脚本门禁——EVAL/EVALSHA/EVAL_RO/EVALSHA_RO 四入口的唯一通行路径（spec 定案 49：
  * EVAL/EVALSHA 不再透传；controller 裁定 2：四入口同一路径，SCRIPT LOAD/EXISTS 放行）。
  *
- * <p>行为（全部保守语义，未匹配/不合法/身份缺失一律拒绝）：
+ * <p><b>适用形态 = channel-only converter（pinned）</b>（spec §6.3「ns 不用规则引擎」）：门禁是
+ * channel-only converter 的脚本 channel 防线——channel-only 不改写 key，脚本内 channel 引用
+ * 无法经 converter 加前缀，只能靠规则引擎改写显式参数；ns 形态（{@code converter.key.className}
+ * = DefaultMultiTenantNamespaceKeyConverter 等 key/channel 全量改写 converter）的脚本显式 KEYS
+ * 已被 converter 改写进本 slot 前缀域，其余面（他人 value/channel）由后端 ACL 挡（诚实边界，
+ * spec §8.2）——该形态下 EVAL 系整体透传，门禁不适用。形态判定读 {@code converter.key.className}
+ * （与 ConverterProxyPlugin.init 同键同源），每次 intercept 实时读（ProxyDynamicConf 带缓存，
+ * 零额外开销；不做一次性快照，测试可换 conf 驱动两形态）。
+ *
+ * <p>行为（全部保守语义，未匹配/不合法/身份缺失一律拒绝；门禁适用时）：
  * <ul>
  *   <li>EVAL / EVAL_RO：脚本原文 → {@link RuleMatcher} 三档匹配 → 未命中拒绝；命中则按规则
  *       operations 改写实参数组后放行（有实际改动才换数组，零改动保持原命令）；</li>
@@ -44,18 +56,50 @@ public final class LuaScriptGate {
 
     private static class Holder {
         private static final LuaScriptGate INSTANCE = new LuaScriptGate(
-                new RuleMatcher(LuaRuleRepository.loadFromClasspath()), new ScriptShaRegistry(DEFAULT_SHA_CAPACITY));
+                new RuleMatcher(LuaRuleRepository.loadFromClasspath()), new ScriptShaRegistry(DEFAULT_SHA_CAPACITY),
+                LuaScriptGate::channelOnlyConverterForm);
     }
 
     private final RuleMatcher matcher;
     private final ScriptShaRegistry registry;
+    private final BooleanSupplier gateApplicable;
 
+    /** UT 构造：门禁恒适用（直连单测不配 conf，测的是门禁本体行为）。 */
     public LuaScriptGate(RuleMatcher matcher, ScriptShaRegistry registry) {
-        if (matcher == null || registry == null) {
-            throw new IllegalArgumentException("matcher/registry must not be null");
+        this(matcher, registry, () -> true);
+    }
+
+    /**
+     * 生产构造（UT seam）：{@code gateApplicable} 决定门禁对本代理形态是否适用——生产单例绑
+     * {@link #channelOnlyConverterForm()}（channel-only converter 形态才门禁）；不适用时
+     * intercept 直接放行（EVAL 系透传，不做匹配/改写/sha 登记）。
+     */
+    LuaScriptGate(RuleMatcher matcher, ScriptShaRegistry registry, BooleanSupplier gateApplicable) {
+        if (matcher == null || registry == null || gateApplicable == null) {
+            throw new IllegalArgumentException("matcher/registry/gateApplicable must not be null");
         }
         this.matcher = matcher;
         this.registry = registry;
+        this.gateApplicable = gateApplicable;
+    }
+
+    /**
+     * 门禁适用判定（生产形态）：{@code converter.key.className} 解析出的 KeyConverter 是
+     * channel-only（或其子类）→ 适用；未配置/其他 converter（ns 全量改写等）→ 不适用（透传）。
+     * 解析失败（类名非法）按适用处理——保守（该类名本会在 ConverterProxyPlugin.init 同键解析
+     * 时让启动失败，走到这里只可能是异常路径，宁可多拦不放过）。
+     */
+    static boolean channelOnlyConverterForm() {
+        String className = BeanInitUtils.getClassName("converter.key", null);
+        if (className == null) {
+            return false;
+        }
+        try {
+            return ChannelOnlyKeyConverter.class.isAssignableFrom(BeanInitUtils.parseClass(className));
+        } catch (RuntimeException e) {
+            logger.warn("[lua-script] converter.key.className unparseable, gate stays on (conservative): {}", className);
+            return true;
+        }
     }
 
     public static LuaScriptGate getInstance() {
@@ -68,6 +112,12 @@ public final class LuaScriptGate {
      * @return null = 放行（命中且改写时已原地 updateObjects 回填命令）；非 null = 拒绝回复
      */
     public ErrorReply intercept(ChannelInfo channelInfo, Command command) {
+        if (!gateApplicable.getAsBoolean()) {
+            //非 channel-only 形态（ns 全量改写 converter / 未配 converter）：门禁不适用，EVAL 系
+            //与 SCRIPT 整体透传（spec §6.3「ns 不用规则引擎」——脚本显式 KEYS 由 converter 改写，
+            //其余面由后端 ACL 挡，诚实边界 spec §8.2）；不登记 sha（登记只服务于本门禁的 EVALSHA 查回）
+            return null;
+        }
         RedisCommand redisCommand = command.getRedisCommand();
         if (redisCommand == RedisCommand.SCRIPT) {
             return interceptScript(command);

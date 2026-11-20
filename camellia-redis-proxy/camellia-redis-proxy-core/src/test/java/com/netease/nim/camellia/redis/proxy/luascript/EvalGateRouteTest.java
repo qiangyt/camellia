@@ -7,7 +7,11 @@ import com.netease.nim.camellia.redis.proxy.command.CommandInvokeConfig;
 import com.netease.nim.camellia.redis.proxy.command.CommandsRouter;
 import com.netease.nim.camellia.redis.proxy.command.DefaultQueueFactory;
 import com.netease.nim.camellia.redis.proxy.conf.CamelliaServerProperties;
+import com.netease.nim.camellia.redis.proxy.conf.ProxyDynamicConf;
+import com.netease.nim.camellia.redis.proxy.conf.ProxyDynamicConfLoader;
 import com.netease.nim.camellia.redis.proxy.conf.ServerConf;
+import com.netease.nim.camellia.redis.proxy.plugin.converter.ChannelOnlyKeyConverter;
+import com.netease.nim.camellia.redis.proxy.plugin.converter.DefaultMultiTenantNamespaceKeyConverter;
 import com.netease.nim.camellia.redis.proxy.netty.ChannelInfo;
 import com.netease.nim.camellia.redis.proxy.netty.ChannelType;
 import com.netease.nim.camellia.redis.proxy.plugin.ProxyPlugin;
@@ -30,6 +34,8 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -49,8 +55,13 @@ public class EvalGateRouteTest {
 
     @BeforeClass
     public static void init() throws Exception {
-        //ServerConf/QueueFactory 最小初始化（CommandsRouter 与 ChannelInfo 的依赖，同 TwoPhaseAuthTest/CommandsRouterTest 形态）
-        ServerConf.init(new CamelliaServerProperties(), -1, "eval-gate-route-test", null);
+        //ServerConf/QueueFactory 最小初始化（CommandsRouter 与 ChannelInfo 的依赖，同 TwoPhaseAuthTest/CommandsRouterTest 形态）。
+        //converter.key.className 播 channel-only 形态——门禁按 converter 形态自判适用（spec §6.3：
+        //门禁是 channel-only/pinned 形态的脚本 channel 防线），本类默认测的就是该形态；ns 形态
+        //透传见 evalNsFormConverter_unregisteredScript_passesThrough。
+        CamelliaServerProperties properties = new CamelliaServerProperties();
+        properties.getConfig().put("converter.key.className", ChannelOnlyKeyConverter.class.getName());
+        ServerConf.init(properties, -1, "eval-gate-route-test", null);
         queueFactoryField = ServerConf.class.getDeclaredField("queueFactory");
         queueFactoryField.setAccessible(true);
         previousQueueFactory = queueFactoryField.get(null);
@@ -269,6 +280,54 @@ public class EvalGateRouteTest {
         evalSent = template.received.get(1);
         Assert.assertEquals("改写转发必须用 EVAL 本名", "EVAL", str(evalSent[0]));
         Assert.assertEquals("1|slot-5|channel-key", str(evalSent[4]));
+    }
+
+    // ==================================================================================
+    // 形态收窄证据：ns converter（key/channel 全量改写）形态下 EVAL 系透传，门禁不适用（spec §6.3）
+    // ==================================================================================
+
+    @Test
+    public void evalNsFormConverter_unregisteredScript_passesThrough() throws Exception {
+        //切 ns converter 形态（门禁每次 intercept 实时读 converter.key.className，无快照缓存）
+        seedConverterForm(DefaultMultiTenantNamespaceKeyConverter.class.getName());
+        try {
+            RecordingTemplate template = new RecordingTemplate();
+            CommandsRouter router = router(template);
+            ChannelInfo channelInfo = channelInfo(1L, "slot-5");
+
+            //未注册脚本在 ns 形态必须透传到后端（由 converter 改写显式 KEYS，其余面后端 ACL 挡）
+            router.route(channelInfo, Collections.singletonList(
+                    cmd("EVAL", "return redis.call('KEYS', '*')", "0")));
+            byte[][] sent = template.awaitOne(2000);
+            Assert.assertNotNull("ns 形态未注册脚本必须转发到后端（门禁不适用）", sent);
+            Assert.assertEquals("EVAL", str(sent[0]));
+            Assert.assertEquals("脚本原文逐字节不动", "return redis.call('KEYS', '*')", str(sent[1]));
+
+            //「已转发到后端」即与拒绝路径的分水岭（拒绝 = 零转发 + 客户端收错误）；客户端侧收到的是
+            //上游模板应答（ReplyPack 包 PONG）——透传的正常回复流，不做 null 断言（那是断错了语义）。
+        } finally {
+            //还原 channel-only 形态（本类其余用例依赖）
+            seedConverterForm(ChannelOnlyKeyConverter.class.getName());
+        }
+    }
+
+    /** 换 converter 形态：经直返 loader 重灌 ProxyDynamicConf（load() 恒返回所灌 map，无文件参与）。 */
+    private static void seedConverterForm(String converterClassName) {
+        Map<String, String> conf = new HashMap<>();
+        conf.put("converter.key.className", converterClassName);
+        ProxyDynamicConf.init(conf, new ProxyDynamicConfLoader() {
+            private Map<String, String> seeded;
+
+            @Override
+            public void init(Map<String, String> initConf) {
+                this.seeded = initConf;
+            }
+
+            @Override
+            public Map<String, String> load() {
+                return new HashMap<>(seeded);
+            }
+        });
     }
 
     private static Object readOutbound(ChannelInfo channelInfo) {

@@ -723,6 +723,26 @@ public class LuaRuleEngineTest {
     // 测试辅助：规则 match 段构造
     // ==================================================================================
 
+    // ==================================================================================
+    // 形态收窄（spec §6.3「ns 不用规则引擎」）：门禁不适用时 EVAL/SCRIPT 整体透传
+    // ==================================================================================
+
+    @Test
+    public void gateNotApplicable_evalPassesThroughEvenUnmatched() {
+        //三参构造 seam：gateApplicable=false（ns 全量改写 converter 形态的生产投影）
+        LuaScriptGate gate = new LuaScriptGate(matcherOf(presetRules()), new ScriptShaRegistry(64), () -> false);
+
+        //未注册脚本 + 垃圾 numkeys 都直接放行（return null = 转发，参数数组逐字节不动）
+        Command eval = cmd("EVAL", "return redis.call('KEYS', '*')", "0");
+        Assert.assertNull("门禁不适用时未注册 EVAL 必须透传", gate.intercept(channel(1L, "slot-9"), eval));
+        Assert.assertEquals("参数数组逐字节不动", "return redis.call('KEYS', '*')",
+                new String(eval.getObjects()[1], StandardCharsets.UTF_8));
+
+        //SCRIPT 也不登记（登记只服务于门禁自己的 EVALSHA 查回）
+        Assert.assertNull(gate.intercept(channel(1L, "slot-9"),
+                cmd("SCRIPT", "LOAD", "return redis.call('get', KEYS[1])")));
+    }
+
     private static LuaRuleMatch matchExact(String canonical) {
         return new LuaRuleMatch(LuaRuleMatch.TYPE_EXACT, canonical, null, null);
     }

@@ -438,9 +438,10 @@ public class CommandsRouter {
                     }
                 }
 
-                //Lua 脚本门禁（spec 定案 49）：EVAL/EVALSHA/EVAL_RO/EVALSHA_RO 一律过规则引擎，
-                //未匹配默认拒绝；SCRIPT LOAD 放行并记录 sha1→原文（EVALSHA 查回匹配用）。
-                //命中规则的改写已由门禁原地回填 Command（updateObjects），随后按正常路径 flush。
+                //Lua 脚本门禁（spec 定案 49，适用形态 = channel-only converter/pinned——spec §6.3
+                //「ns 不用规则引擎」，门禁自判 converter 形态，ns 形态透传）：EVAL/EVALSHA/EVAL_RO/
+                //EVALSHA_RO 过规则引擎，未匹配默认拒绝；SCRIPT LOAD 放行并记录 sha1→原文（EVALSHA
+                //查回匹配用）。命中规则的改写已由门禁原地回填 Command（updateObjects），随后按正常路径 flush。
                 if (redisCommand == RedisCommand.EVAL || redisCommand == RedisCommand.EVALSHA
                         || redisCommand == RedisCommand.EVAL_RO || redisCommand == RedisCommand.EVALSHA_RO
                         || redisCommand == RedisCommand.SCRIPT) {
