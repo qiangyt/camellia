@@ -7,7 +7,7 @@
 	<artifactId>camellia</artifactId>
 	<version>${revision}</version>
 	<name>camellia base module</name>
-	<url>https://github.com/netease-im/camellia</url>
+	<url>https://github.com/qiangyt/camellia</url>
 	<packaging>pom</packaging>
 	<description>camellia framework</description>
 	<modules>
@@ -50,11 +50,15 @@
 		<spring-web.version>5.0.10.RELEASE</spring-web.version>
 		<maven-compiler-plugin.version>3.8.0</maven-compiler-plugin.version>
 		<maven-resources-plugin.version>3.1.0</maven-resources-plugin.version>
-		<maven-source-plugin.version>3.1.0</maven-source-plugin.version>
+		<!-- 公开发布插件链（release profile，spec 定案 51 对照 kailash 根 pom 模板对齐版本，
+		     2026-11-20）：source/javadoc jar（Central 硬性要求）+ GPG 签名 + Central Portal
+		     上传。原上游钉的 3.1.0/2.9.1/1.5 是 OSSRH 时代老版本（gpg 1.5 与 GnuPG 2.1+
+		     不兼容），统一升到 kailash 模板同款（2026-09 官方最新稳定版）。 -->
+		<maven-source-plugin.version>3.4.0</maven-source-plugin.version>
 		<maven-deploy-plugin.version>3.0.0-M1</maven-deploy-plugin.version>
-		<maven-release-plugin.version>2.5.3</maven-release-plugin.version>
-		<maven-javadoc-plugin.version>2.9.1</maven-javadoc-plugin.version>
-		<maven-gpg-plugin.version>1.5</maven-gpg-plugin.version>
+		<maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
+		<maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
+		<central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>
 		<fastjson.version>1.2.83</fastjson.version>
 		<cglib.version>3.3.0</cglib.version>
 		<openFeign9.version>9.4.0</openFeign9.version>
@@ -86,21 +90,37 @@
 	</properties>
 
 	<profiles>
+		<!-- 公开发布 profile（spec 定案 42/51，2026-11-20 对照 kailash 根 pom 的 release
+		     profile 模板）：-Prelease 激活后 package 阶段逐模块产 sources/javadoc jar、
+		     verify 阶段 GPG 签名、deploy 阶段由 central-publishing 接管（extensions=true，
+		     收集全 reactor 构件打 bundle 上传 Central Portal）。
+
+		     发布 runbook（待用户 Central Portal 账号/user token 与 GPG key 就绪后执行）：
+		     1) ~/.m2/settings.xml 配 <server><id>central</id>（Central Portal user token）
+		        + 本机导入 GPG 私钥；
+		     2) ./mvnw -Prelease deploy -DskipTests \
+		          -pl camellia-redis-proxy/camellia-redis-proxy-spring-boot-starters/camellia-redis-proxy-spring-boot-starter -am
+		        （-am 只带 starter 依赖闭包进 reactor——Central 只发 kailash 消费的 starter 链，
+		        闭包内全是库模块，无 kailash 模板里 kailash-app/web 那类需 excludeArtifacts 的
+		        不发布模块）；
+		     3) autoPublish=false：上传后停在 validated（waitUntil 插件缺省值 VALIDATED），
+		        到 https://central.sonatype.com/publishing/deployments 人工 review 后点 Publish。
+
+		     本地 dry-run（无需任何凭证，验证产物形态 pom/sources/javadoc）：
+		     - ./mvnw -Prelease package -DskipTests -Dgpg.skip=true -pl <starter> -am
+		       （GPG 无本地 key 用 -Dgpg.skip=true，同 kailash 模板注释）；
+		     - ./mvnw -q deploy -DskipTests \
+		         -DaltDeploymentRepository=local::default::file:///tmp/stage -pl <starter> -am
+		       （不带 -Prelease：central-publishing 的 extensions=true 会整体接管 deploy
+		       生命周期、不认 altDeploymentRepository——file:// 定向部署只能在 profile 外跑）。
+
+		     上游的 maven-release-plugin 块已删：其 release:prepare（autoVersionSubmodules +
+		     逐模块 deploy）是 OSSRH 逐模块发布模型，与 Central Portal 的整 bundle 单部署
+		     模型不兼容，留着是误触发陷阱；版本递增仍走根 pom revision 手改（1.4.3-wx.N）。 -->
 		<profile>
 			<id>release</id>
 			<build>
 				<plugins>
-					<plugin>
-						<groupId>org.apache.maven.plugins</groupId>
-						<artifactId>maven-release-plugin</artifactId>
-						<version>2.5.3</version>
-						<configuration>
-							<autoVersionSubmodules>true</autoVersionSubmodules>
-							<useReleaseProfile>false</useReleaseProfile>
-							<releaseProfiles>release</releaseProfiles>
-							<goals>deploy</goals>
-						</configuration>
-					</plugin>
 					<plugin>
 						<groupId>org.apache.maven.plugins</groupId>
 						<artifactId>maven-source-plugin</artifactId>
@@ -122,6 +142,12 @@
 							<docencoding>UTF-8</docencoding>
 							<encoding>UTF-8</encoding>
 							<charset>UTF-8</charset>
+							<!-- doclint=none（与 kailash 模板的 reference 不同）：本仓是上游
+							     camellia 1.4.3 的 fork，javadoc 稀薄（大量类无 @param/@return），
+							     reference 级校验必红且不该为本 task 去补全上游注释；none 只关
+							     校验、javadoc jar 照产。quiet=true 压输出噪音。 -->
+							<doclint>none</doclint>
+							<quiet>true</quiet>
 						</configuration>
 						<executions>
 							<execution>
@@ -146,30 +172,19 @@
 							</execution>
 						</executions>
 					</plugin>
+					<!-- extensions=true 必须在 build/plugins 声明处（官方接线方式：
+					     DeployLifecycleParticipant 借它接管 deploy 生命周期）。凭证 id：
+					     ~/.m2/settings.xml 的 <server><id>central</id>（Central Portal
+					     user token）。 -->
 					<plugin>
-						<groupId>org.codehaus.mojo</groupId>
-						<artifactId>flatten-maven-plugin</artifactId>
-						<version>1.6.0</version>
+						<groupId>org.sonatype.central</groupId>
+						<artifactId>central-publishing-maven-plugin</artifactId>
+						<version>${central-publishing-maven-plugin.version}</version>
+						<extensions>true</extensions>
 						<configuration>
-							<updatePomFile>true</updatePomFile>
-							<flattenMode>resolveCiFriendliesOnly</flattenMode>
+							<publishingServerId>central</publishingServerId>
+							<autoPublish>false</autoPublish>
 						</configuration>
-						<executions>
-							<execution>
-								<id>flatten</id>
-								<phase>process-resources</phase>
-								<goals>
-									<goal>flatten</goal>
-								</goals>
-							</execution>
-							<execution>
-								<id>flatten.clean</id>
-								<phase>clean</phase>
-								<goals>
-									<goal>clean</goal>
-								</goals>
-							</execution>
-						</executions>
 					</plugin>
 				</plugins>
 			</build>
@@ -224,7 +239,9 @@
 		</plugins>
 	</build>
 
-	<!-- fork：原 OSSRH（Maven Central）distributionManagement 两段已删——后续如需发 Central 走 Central Portal 插件（Phase 7），日常发布目标为 gitea2 maven -->
+	<!-- fork：原 OSSRH（Maven Central）distributionManagement 两段已删——Central 发布走 release
+	     profile 的 central-publishing-maven-plugin（见 profiles 注释的发布 runbook）；日常发布
+	     目标为 gitea2 maven（-DaltDeploymentRepository 定向，不走本 pom distributionManagement） -->
 
 	<dependencies>
 		<dependency>
@@ -242,10 +259,15 @@
 		</license>
 	</licenses>
 
+	<!-- Maven Central 硬性元数据（spec 定案 42/51，2026-11-20 接 Central Portal）：name/
+	     description/url/licenses/developers/scm 六件缺一不可。scm 指向本 fork 仓
+	     （qiangyt/camellia，wx 分支为发布源），connection 带 scm:git: 前缀——Central 校验
+	     必需（上游原值裸 https URL 会拒）。developers 保留上游作者 caojiajun（MIT 溯源，
+	     与 LICENSE 保留上游版权声明同一条铁律）并追加 fork 维护者。 -->
 	<scm>
-		<url>https://github.com/netease-im/camellia</url>
-		<connection>https://github.com/netease-im/camellia.git</connection>
-		<developerConnection>https://github.com/caojiajun</developerConnection>
+		<url>https://github.com/qiangyt/camellia</url>
+		<connection>scm:git:https://github.com/qiangyt/camellia.git</connection>
+		<developerConnection>scm:git:https://github.com/qiangyt/camellia.git</developerConnection>
 	</scm>
 
 	<developers>
@@ -253,6 +275,11 @@
 			<name>caojiajun</name>
 			<email>zj_caojiajun@163.com</email>
 			<url>https://github.com/caojiajun</url>
+		</developer>
+		<developer>
+			<id>qiangyt</id>
+			<name>Yiting Qiang</name>
+			<email>qiangyt@wxcount.com</email>
 		</developer>
 	</developers>
 
