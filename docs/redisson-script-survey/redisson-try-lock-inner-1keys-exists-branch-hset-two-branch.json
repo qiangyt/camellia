@@ -1,0 +1,88 @@
+{
+  "id": "redisson-try-lock-inner-1keys-exists-branch-hset-two-branch",
+  "digest": "41378b16544d14c33bb5474e2eef02ba5176b3fed8fd4f3afe527c71bab95fa2",
+  "match": {
+    "type": "exact-ast-pattern",
+    "canonical": "if (redis.call('exists', KEYS[1]) == 0) then redis.call('hset', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; if (redis.call('hexists', KEYS[1], ARGV[2]) == 1) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; return redis.call('pttl', KEYS[1]);"
+  },
+  "operations": [
+    {
+      "param": "KEYS[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[2]",
+      "action": "keep-original"
+    }
+  ],
+  "members": [
+    "redisson-3.1.0",
+    "redisson-3.2.0",
+    "redisson-3.2.1",
+    "redisson-3.2.2",
+    "redisson-3.2.3",
+    "redisson-3.2.4",
+    "redisson-3.3.0",
+    "redisson-3.3.1",
+    "redisson-3.3.2",
+    "redisson-3.4.0",
+    "redisson-3.4.1",
+    "redisson-3.4.2",
+    "redisson-3.4.3",
+    "redisson-3.4.4",
+    "redisson-3.5.0",
+    "redisson-3.5.1",
+    "redisson-3.5.2",
+    "redisson-3.5.3",
+    "redisson-3.5.4",
+    "redisson-3.5.5",
+    "redisson-3.5.6",
+    "redisson-3.5.7",
+    "redisson-3.6.0",
+    "redisson-3.6.1",
+    "redisson-3.6.2",
+    "redisson-3.6.3",
+    "redisson-3.6.4",
+    "redisson-3.6.5",
+    "redisson-3.7.0",
+    "redisson-3.7.1",
+    "redisson-3.7.2",
+    "redisson-3.7.3",
+    "redisson-3.7.4",
+    "redisson-3.7.5",
+    "redisson-3.8.0",
+    "redisson-3.8.1",
+    "redisson-3.8.2",
+    "redisson-3.9.0",
+    "redisson-3.9.1",
+    "redisson-3.10.0",
+    "redisson-3.10.1",
+    "redisson-3.10.2",
+    "redisson-3.10.3",
+    "redisson-3.10.4",
+    "redisson-3.10.5",
+    "redisson-3.10.6",
+    "redisson-3.10.7",
+    "redisson-3.11.0",
+    "redisson-3.11.1",
+    "redisson-3.11.2",
+    "redisson-3.11.3",
+    "redisson-3.11.4",
+    "redisson-3.11.5",
+    "redisson-3.11.6",
+    "redisson-3.12.0",
+    "redisson-3.12.1",
+    "redisson-3.12.2"
+  ],
+  "method": "tryLockInnerAsync",
+  "keysExpressions": [
+    "getName()"
+  ],
+  "publishCommandSource": "",
+  "minProxyVersion": "1.4.3-wx.1",
+  "maxProxyVersion": null
+}

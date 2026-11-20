@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Redisson 版本族锁脚本采集（plan Task 0.4 Step 1，定案 49 前置）。
+"""Redisson 版本族锁脚本采集（plan Task 0.4 Step 1，定案 49 前置；Task 4.3 补加锁方向）。
 
 复跑方式：
     cd /tmp/redisson-src && python3 <本仓>/docs/redisson-script-survey/collect.py /tmp/redisson-src
@@ -9,8 +9,15 @@
 
 采集对象：/tmp/redisson-src 中全部 redisson-3.* tag（154 个），每 tag 从
 redisson/src/main/java/org/redisson/RedissonLock.java（经 `git show <tag>:<path>` 直读，
-不改工作树）提取 forceUnlockAsync / unlockInnerAsync 两个方法体内的 EVAL Lua 字符串
-（Java 多段字符串拼接复原为完整单串）与 KEYS 实参表达式，按 canonical 串去重分族。
+不改工作树）提取 forceUnlockAsync / unlockInnerAsync / tryLockInnerAsync 三个方法体内的
+EVAL Lua 字符串（Java 多段字符串拼接复原为完整单串）与 KEYS 实参表达式，按 canonical
+串去重分族。tryLockInnerAsync（加锁）是 Task 4.3 IT 暴露的 0.4a 采集盲区后补入
+（2026-11-20）——0.4a 只按 spec 定案 49 字面采了解锁方向两方法，漏了加锁方向；
+三处源码形态与解锁方向不同，均已泛化支持：
+  1. 方法声明是包级私有泛型 `<T> RFuture<T>`（解锁方向是 protected/public RFuture<Boolean>）；
+  2. EVAL 的脚本参数经 RedisStrictCommand 参数变量 `command` 传入（解锁方向直传
+     RedisCommands.EVAL_XXX 常量）；
+  3. KEYS 是 `Collections.singletonList(...)`（解锁方向是 Arrays.asList(...)）。
 
 ================================================================================
 Canonical 规范化定义 v1（采集脚本与 0.4b Java 规范化实现的唯一文字定义）
@@ -34,6 +41,8 @@ Java 字符串字面量反转义（复原 Lua 原文用）：`\\b \\t \\n \\f \\
 
 规则 JSON schema（0.4b Lua 规则引擎消费）：见 redisson-*.json；
 operations 中 PUBLISH 的 channel 参数 = prepend-slot-prefix，其余 KEYS/ARGV = keep-original。
+解锁方向两方法有 PUBLISH（channel 加前缀）；加锁方向 tryLockInnerAsync 无发布命令，
+KEYS/ARGV 全部 keep-original（纯 key 脚本，代理只放行不改写参数）。
 """
 
 import csv
@@ -47,7 +56,14 @@ import sys
 REPO_DEFAULT = "/tmp/redisson-src"
 TAG_PREFIX = "redisson-3."
 LOCK_PATH = "redisson/src/main/java/org/redisson/RedissonLock.java"
-METHODS = ["forceUnlockAsync", "unlockInnerAsync"]
+
+# (方法名, 方法声明正则)；清单序即 CSV 行序与规则生成序（既有两方法在前，
+# tryLockInnerAsync 追加在后——重跑后既有行位置与内容都不动，新行按 tag 组尾插入）。
+METHODS = [
+    ("forceUnlockAsync", r"(?:protected|public)\s+RFuture<Boolean>\s+forceUnlockAsync\s*\("),
+    ("unlockInnerAsync", r"(?:protected|public)\s+RFuture<Boolean>\s+unlockInnerAsync\s*\("),
+    ("tryLockInnerAsync", r"<T>\s+RFuture<T>\s+tryLockInnerAsync\s*\("),
+]
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -163,9 +179,11 @@ def unescape_java(s):
 def extract_lua(body):
     """方法体内 EVAL 后的 Java 字符串拼接表达式 → 复原完整 Lua 单串。
 
+    EVAL 标记两种形态：解锁方向直传 RedisCommands.EVAL_XXX 常量；加锁方向
+    （tryLockInnerAsync）经 RedisStrictCommand 参数变量 command 传入。
     返回 (lua, 状态)。状态=ok 时 lua 为完整串；找不到时状态为原因。
     """
-    m = re.search(r"RedisCommands\.EVAL_[A-Z_]+,\s*", body)
+    m = re.search(r"(?:RedisCommands\.EVAL_[A-Z_]+|command),\s*", body)
     if not m:
         return None, "no-eval-call"
     i = m.end()
@@ -191,8 +209,12 @@ def extract_lua(body):
 
 
 def extract_keys_expr(body):
-    """方法体内 asList(...) 实参 → KEYS 表达式列表（顶层逗号切分）。"""
-    m = re.search(r"asList\(", body)
+    """方法体内 KEYS 实参表达式列表（顶层逗号切分）。
+
+    解锁方向是 Arrays.asList(...)；加锁方向（tryLockInnerAsync）是
+    Collections.singletonList(...)（3.1.0/3.5.0 为 Collections.<Object>singletonList）。
+    """
+    m = re.search(r"(?:asList|singletonList)\(", body)
     if not m:
         return None
     i = m.end()
@@ -340,12 +362,12 @@ def main():
     for tag in tags:
         src, actual_path = read_file_at_tag(repo, tag, LOCK_PATH)
         if src is None:
-            for m in METHODS:
+            for m, decl in METHODS:
                 rows.append(dict(tag=tag, method=m, has_script="no", reason="RedissonLock.java-not-found-in-tag",
                                  lua="", keys=[], publish="", family=""))
             continue
-        for m in METHODS:
-            span = find_method_span(src, rf"(protected|public)\s+RFuture<Boolean>\s+{m}\s*\(")
+        for m, decl in METHODS:
+            span = find_method_span(src, decl)
             if span is None:
                 rows.append(dict(tag=tag, method=m, has_script="no",
                                  reason="method-not-present-in-this-version", lua="", keys=[], publish="", family=""))
@@ -391,7 +413,7 @@ def assign_families(digests):
     （族名不含版本锚点——族的真实版本段见 members / families-table.md）
     """
     groups = sorted(digests.values(),
-                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1}[ms[0]["method"]],
+                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1, "tryLockInnerAsync": 2}[ms[0]["method"]],
                                     version_key(ms[0]["tag"])))
     for members in groups:
         first = members[0]
@@ -400,9 +422,21 @@ def assign_families(digests):
         shape = []
         if "redis.call('exists', KEYS[1])" in canon or 'redis.call("exists", KEYS[1])' in canon:
             shape.append("exists-branch")
-        shape.append("literal-publish" if "'publish'" in first["publish"] or '"publish"' in first["publish"]
-                     else "dynamic-publish")
-        base = {"forceUnlockAsync": "force-unlock", "unlockInnerAsync": "unlock-inner"}[first["method"]]
+        if first["publish"]:
+            shape.append("literal-publish" if "'publish'" in first["publish"] or '"publish"' in first["publish"]
+                         else "dynamic-publish")
+        elif "redis.call('hset', KEYS[1], ARGV[2], 1)" in canon:
+            # 加锁方向（tryLockInnerAsync，无发布命令）：按首段写入命令与分支形态机械命名——
+            # 3.1.0..3.12.2 首段 exists 分支用 hset 建 hash（hset-two-branch）
+            shape.append("hset-two-branch")
+        elif " or (redis.call(" in canon:
+            # 3.19.0 起 exists 与 hexists 合并为单个 or 条件（or-merged）
+            shape.append("or-merged")
+        else:
+            # 3.12.3..3.18.1 两段独立 if、均用 hincrby（two-branch）
+            shape.append("two-branch")
+        base = {"forceUnlockAsync": "force-unlock", "unlockInnerAsync": "unlock-inner",
+                "tryLockInnerAsync": "try-lock-inner"}[first["method"]]
         fam = f"redisson-{base}-{nkeys}keys-" + "-".join(shape)
         # 同名冲突（同形状多文本变体）时补序号，保证 id 唯一
         fams_seen = getattr(assign_families, "_seen", set())
@@ -458,7 +492,7 @@ def family_operations(r):
 
 def write_rules(digests):
     groups = sorted(digests.values(),
-                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1}[ms[0]["method"]],
+                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1, "tryLockInnerAsync": 2}[ms[0]["method"]],
                                     version_key(ms[0]["tag"])))
     for members in groups:
         r = members[0]
@@ -490,7 +524,7 @@ def write_family_summary(digests):
     lines.append("| 族名(id) | 方法 | 版本段 | 键数 | channel 参数位置 | publish 来源 | 成员 tag 数 |")
     lines.append("|---|---|---|---|---|---|---|")
     groups = sorted(digests.values(),
-                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1}[ms[0]["method"]],
+                    key=lambda ms: ({"forceUnlockAsync": 0, "unlockInnerAsync": 1, "tryLockInnerAsync": 2}[ms[0]["method"]],
                                     version_key(ms[0]["tag"])))
     for members in groups:
         r = members[0]

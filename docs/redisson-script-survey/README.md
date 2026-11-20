@@ -1,7 +1,7 @@
-# Redisson 版本族锁脚本采集（plan Task 0.4 Step 1，spec 定案 49 前置）
+# Redisson 版本族锁脚本采集（plan Task 0.4 Step 1，spec 定案 49 前置；Task 4.3 补加锁方向）
 
 本目录是 camellia fork（wx 分支）对 Redisson 全部 3.x tag 的 `RedissonLock`
-解锁类 Lua 脚本采集产物，用途有二：
+解锁与加锁类 Lua 脚本采集产物，用途有二：
 
 1. **审计留痕**：spec 定案 49（Redisson 预置规则按脚本结构族登记）的数据依据——
    每个版本每个方法的脚本原文、KEYS 序、发布命令来源都可回溯到 CSV 单行；
@@ -16,8 +16,8 @@
 | 文件 | 内容 |
 |---|---|
 | `collect.py` | 采集脚本（python3 标准库）。文件头注释是 **canonical 规范化定义 v1** 的唯一文字定义，0.4b Java 实现引用同一份。幂等可重跑，全量重算并覆写 `redisson-locks.csv`、`redisson-*.json`、`families-table.md` |
-| `redisson-locks.csv` | 每 tag × 每方法一行：154 tag × 2 方法 = 308 行（含 1 行缺失标注），RFC 4180 转义。列 = tag / method / has_script / script_type(=族id) / lua(复原完整单串) / keys(分号分隔) / publish / canonical / digest / note(缺失原因) |
-| `redisson-*.json` | 每结构族一条规则 JSON（6 族 6 份）。`digest` = canonical 串 SHA-256 hex 小写；`operations` 中 PUBLISH 的 channel 参数 = `prepend-slot-prefix`，其余 KEYS/ARGV = `keep-original`；`minProxyVersion=1.4.3-wx.1`、`maxProxyVersion=null`（字段占位定型） |
+| `redisson-locks.csv` | 每 tag × 每方法一行：154 tag × 3 方法 = 462 行（含 1 行缺失标注），RFC 4180 转义。列 = tag / method / has_script / script_type(=族id) / lua(复原完整单串) / keys(分号分隔) / publish / canonical / digest / note(缺失原因) |
+| `redisson-*.json` | 每结构族一条规则 JSON（9 族 9 份）。`digest` = canonical 串 SHA-256 hex 小写；`operations` 中 PUBLISH 的 channel 参数 = `prepend-slot-prefix`，其余 KEYS/ARGV = `keep-original`（加锁方向 tryLockInnerAsync 无发布命令，全 keep-original）；`minProxyVersion=1.4.3-wx.1`、`maxProxyVersion=null`（字段占位定型） |
 | `families-table.md` | collect.py 机械生成的结构族结论表（勿手改） |
 
 ## 复跑方式
@@ -31,7 +31,7 @@ cd /tmp/redisson-src && python3 <fork>/docs/redisson-script-survey/collect.py /t
 重跑后 `families-table.md` 会刷新；本 README 中的结论表为提交时快照，
 若脚本/版本集合有变需手工同步本节。
 
-## 结构族结论表（6 族，提交时快照，机械生成版见 families-table.md）
+## 结构族结论表（9 族，提交时快照，机械生成版见 families-table.md）
 
 | 族名(id) | 方法 | 版本段 | 键数 | channel 参数位置 | publish 来源 | 成员 tag 数 |
 |---|---|---|---|---|---|---|
@@ -41,19 +41,48 @@ cd /tmp/redisson-src && python3 <fork>/docs/redisson-script-survey/collect.py /t
 | redisson-unlock-inner-2keys-literal-publish | unlockInnerAsync | 3.10.6 .. 3.21.3 | 2 | KEYS[2] | redis.call('publish', KEYS[2], ARGV[1]) | 60 |
 | redisson-unlock-inner-2keys-dynamic-publish | unlockInnerAsync | 3.22.0 .. 3.23.5 | 2 | KEYS[2] | redis.call(ARGV[4], KEYS[2], ARGV[1]) | 8 |
 | redisson-unlock-inner-3keys-dynamic-publish | unlockInnerAsync | 3.24.0 .. 3.52.0 | 3 | KEYS[2] | redis.call(ARGV[4], KEYS[2], ARGV[1]) | 41 |
+| redisson-try-lock-inner-1keys-exists-branch-hset-two-branch | tryLockInnerAsync | 3.1.0 .. 3.12.2 | 1 | - | （无发布命令） | 57 |
+| redisson-try-lock-inner-1keys-exists-branch-two-branch | tryLockInnerAsync | 3.12.3 .. 3.18.1 | 1 | - | （无发布命令） | 38 |
+| redisson-try-lock-inner-1keys-exists-branch-or-merged | tryLockInnerAsync | 3.19.0 .. 3.52.0 | 1 | - | （无发布命令） | 59 |
 
 行数对账：105+49+44+60+8+41 = 307 行有脚本 + 1 行缺失（redisson-3.1.0
 unlockInnerAsync，该版本 unlock Lua 内联在 `unlock()`/`unlockAsync(long)` 中）
-= 308 行。族划分完备：每个 tag 恰好落在 1 个 unlock-inner 族 + 1 个
-force-unlock 族，无重叠无遗漏。
+= 解锁方向 308 行；加锁方向 tryLockInnerAsync 154 行全部有脚本（3.1.0 起即存在）。
+合计 462 行。族划分完备：每个 tag 恰好落在 1 个 unlock-inner 族 + 1 个
+force-unlock 族 + 1 个 try-lock-inner 族，无重叠无遗漏。
 
-各版本 KEYS 实参（`Arrays.asList(...)` 原文，见 CSV keys 列）：
+各版本 KEYS 实参（`Arrays.asList(...)` / `Collections.singletonList(...)` 原文，
+见 CSV keys 列）：
 
 - 两键族：`getName(), getChannelName()`（3.1.0–3.15.3 风格）或
   `getRawName(), getChannelName()`（3.15.4+ 风格，3.15.4 起锁名从 getName() 切
   getRawName()）——KEYS[1]=锁 key、KEYS[2]=channel；
 - 三键族：`getRawName(), getChannelName(), getUnlockLatchName(requestId)`——
-  KEYS[3]=unlock latch（3.24.0 引入，配合 ARGV[5]=timeout 落 `set KEYS[3] 0/1 px`）。
+  KEYS[3]=unlock latch（3.24.0 引入，配合 ARGV[5]=timeout 落 `set KEYS[3] 0/1 px`）；
+- 单键加锁族：`Collections.singletonList(getName())`（3.1.0–3.15.3）或
+  `Collections.singletonList(getRawName())`（3.15.4+）——KEYS[1]=锁 key，
+  ARGV[1]=leaseTime 毫秒、ARGV[2]=getLockName(threadId)（持有者 hash 字段）。
+
+## 加锁方向补采（Task 4.3，2026-11-20）
+
+0.4a 采集只按 spec 定案 49 字面取了 unlockInnerAsync/forceUnlockAsync 两个解锁
+方向方法——spec 没点名加锁方向，属采集盲区而非实现走样。Task 4.3 IT
+（Redisson 3.32.0 打 proxy 的 RLock.lock/tryLock 全流程）暴露：加锁脚本
+tryLockInnerAsync 不在预置规则内，门禁一律 `ERR lua script is not registered`。
+本次补采后 3.32.0 的 `lock()/tryLock()` 落
+redisson-try-lock-inner-1keys-exists-branch-or-merged 族（3.19.0 起形态）。
+
+源码形态差异（collect.py 已泛化支持，见其文件头）：tryLockInnerAsync 是包级
+私有泛型方法 `<T> RFuture<T>`、EVAL 脚本经 `RedisStrictCommand<T> command`
+参数变量传入、KEYS 用 `Collections.singletonList`——与解锁方向
+`protected/public RFuture<Boolean>` + `RedisCommands.EVAL_XXX` 常量 +
+`Arrays.asList` 三处都不同。
+
+其他 lock 变体（RedissonReadLock/RedissonWriteLock/RedissonSpinLock/
+RedissonFencedLock）的加锁脚本未纳入本次采集，探查结论见
+kailash 工作区 task-4.3 报告（SpinLock 与主线 3.12.3–3.18.1 族同 digest
+天然覆盖；ReadLock 脚本内动态拼 key 超出参数级改写模型；WriteLock/FencedLock
+结构简单但无消费方，暂不扩面）。
 
 ## 与 spec 定案 49 的差异点
 

@@ -16,6 +16,8 @@ import java.util.List;
  *
  * <p>覆盖：canonical 规范化（换行/注释归一、字符串字面量不动）后 digest 稳定；
  * 三档匹配（exact-ast-pattern / call-sequence / constrained-pattern）各自正例；
+ * 加锁方向三族（Task 4.3 补采的 tryLockInnerAsync——纯 key 全 keep-original，命中后
+ * 参数逐字节不变、EVALSHA 零改动不换名）与未采集 lock 变体（ReadLock mode 脚本）拒绝；
  * 动态拼接频道（{@code local c='pub'..'lish'}）拒绝；未注册脚本拒绝且错误串逐字节精确；
  * {@code local channel = KEYS[2]} constrained 命中且改写只动该参数；keep-original 参数逐字节不变
  * （pinned key 红线）；规则加载 digest 冲突拒启动；EVAL/EVALSHA/EVAL_RO/EVALSHA_RO 四入口行为；
@@ -33,8 +35,23 @@ public class LuaRuleEngineTest {
     private static final String UNLOCK_INNER_2KEYS_LITERAL = "if (redis.call('hexists', KEYS[1], ARGV[3]) == 0) then return nil;end; local counter = redis.call('hincrby', KEYS[1], ARGV[3], -1); if (counter > 0) then redis.call('pexpire', KEYS[1], ARGV[2]); return 0; else redis.call('del', KEYS[1]); redis.call('publish', KEYS[2], ARGV[1]); return 1; end; return nil;";
     private static final String UNLOCK_INNER_3KEYS_DYNAMIC = "local val = redis.call('get', KEYS[3]); if val ~= false then return tonumber(val);end; if (redis.call('hexists', KEYS[1], ARGV[3]) == 0) then return nil;end; local counter = redis.call('hincrby', KEYS[1], ARGV[3], -1); if (counter > 0) then redis.call('pexpire', KEYS[1], ARGV[2]); redis.call('set', KEYS[3], 0, 'px', ARGV[5]); return 0; else redis.call('del', KEYS[1]); redis.call(ARGV[4], KEYS[2], ARGV[1]); redis.call('set', KEYS[3], 1, 'px', ARGV[5]); return 1; end;";
 
+    // 加锁方向三族原文（Task 4.3 补采，docs/redisson-script-survey/redisson-locks.csv 的
+    // tryLockInnerAsync 行——Redisson lock()/tryLock() 实际发送的脚本，无 channel 操作）
+    private static final String TRY_LOCK_HSET_TWO_BRANCH = "if (redis.call('exists', KEYS[1]) == 0) then redis.call('hset', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; if (redis.call('hexists', KEYS[1], ARGV[2]) == 1) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; return redis.call('pttl', KEYS[1]);";
+    private static final String TRY_LOCK_TWO_BRANCH = "if (redis.call('exists', KEYS[1]) == 0) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; if (redis.call('hexists', KEYS[1], ARGV[2]) == 1) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; return redis.call('pttl', KEYS[1]);";
+    private static final String TRY_LOCK_OR_MERGED = "if ((redis.call('exists', KEYS[1]) == 0) or (redis.call('hexists', KEYS[1], ARGV[2]) == 1)) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; return redis.call('pttl', KEYS[1]);";
+
+    // RedissonReadLock 3.32.0 的加锁脚本开头（mode hash + KEYS[2] 拼接动态 key——
+    // 未采集的 lock 变体，作为「不在预置规则内必须拒」的代表样本）
+    private static final String READ_LOCK_MODE_SCRIPT_HEAD =
+            "local mode = redis.call('hget', KEYS[1], 'mode'); if (mode == false) then "
+                    + "redis.call('hset', KEYS[1], 'mode', 'read'); redis.call('hset', KEYS[1], ARGV[2], 1); "
+                    + "redis.call('set', KEYS[2] .. ':1', 1); return nil; end; "
+                    + "return redis.call('pttl', KEYS[1]);";
+
     // 3keys 家族的 rule id（预置规则，classpath luascript/rules/）
     private static final String RULE_3KEYS_DYNAMIC = "redisson-unlock-inner-3keys-dynamic-publish";
+    private static final String RULE_TRY_LOCK_OR_MERGED = "redisson-try-lock-inner-1keys-exists-branch-or-merged";
 
     private static LuaRuleRepository presetRules() {
         return LuaRuleRepository.loadFromClasspath();
@@ -145,6 +162,72 @@ public class LuaRuleEngineTest {
         Assert.assertEquals("redisson-unlock-inner-2keys-literal-publish", matched.getId());
         //不加扰动也命中
         Assert.assertEquals("redisson-unlock-inner-2keys-literal-publish", matcher.match(UNLOCK_INNER_2KEYS_LITERAL).getId());
+    }
+
+    @Test
+    public void exactTier_presetTryLockRules_hitAllThreeAcquireFamilies() {
+        //Task 4.3 补采的加锁方向三族：Redisson lock()/tryLock() 实际发送的脚本必须各自
+        //命中预置规则（4.3 IT 修复前这里是 ERR lua script is not registered，全部 lock 操作挂）
+        RuleMatcher matcher = new RuleMatcher(presetRules());
+        Assert.assertEquals("3.1.0..3.12.2 hset 两分支族必须命中",
+                "redisson-try-lock-inner-1keys-exists-branch-hset-two-branch", matcher.match(TRY_LOCK_HSET_TWO_BRANCH).getId());
+        Assert.assertEquals("3.12.3..3.18.1 hincrby 两分支族必须命中",
+                "redisson-try-lock-inner-1keys-exists-branch-two-branch", matcher.match(TRY_LOCK_TWO_BRANCH).getId());
+        //3.32.0（IT 被测版本）在 or-merged 族；扰动（注释+既有空白处换行）后同样命中
+        Assert.assertEquals("3.19.0+ or 合并族必须命中（3.32.0 形态）",
+                RULE_TRY_LOCK_OR_MERGED, matcher.match(TRY_LOCK_OR_MERGED).getId());
+        String noisy = "-- redisson tryLock\n" + TRY_LOCK_OR_MERGED.replace("; return nil;", ";\nreturn nil;") + " -- tail";
+        Assert.assertEquals("加锁脚本扰动后 canonical 归一必须仍命中",
+                RULE_TRY_LOCK_OR_MERGED, matcher.match(noisy).getId());
+    }
+
+    @Test
+    public void tryLockRule_allKeepOriginal_paramsByteIdentical() {
+        //加锁族 operations 全 keep-original（纯 key 脚本无 channel 操作）：EVAL 放行且
+        //脚本/numkeys/KEYS/ARGV 全部逐字节不变（assertSame 钉 byte[] 实例不被换掉）
+        byte[] lockKey = "it-lock-key".getBytes(StandardCharsets.UTF_8);
+        byte[] leaseMillis = "30000".getBytes(StandardCharsets.UTF_8);
+        byte[] lockName = "b8f0d7c2-1e2a-4f6b-9c3d-5a7e8f9a0b1c:31".getBytes(StandardCharsets.UTF_8);
+        Command command = new Command(new byte[][]{
+                "EVAL".getBytes(StandardCharsets.UTF_8),
+                TRY_LOCK_OR_MERGED.getBytes(StandardCharsets.UTF_8),
+                "1".getBytes(StandardCharsets.UTF_8),
+                lockKey, leaseMillis, lockName});
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-4"), command);
+        Assert.assertNull("加锁脚本命中预置族必须放行", reply);
+        byte[][] out = command.getObjects();
+        Assert.assertEquals("EVAL", str(out[0]));
+        Assert.assertArrayEquals("脚本原文不改写", TRY_LOCK_OR_MERGED.getBytes(StandardCharsets.UTF_8), out[1]);
+        Assert.assertEquals("numkeys 不变", "1", str(out[2]));
+        Assert.assertSame("KEYS[1] keep-original 逐字节不变（锁 key 由客户端命名）", lockKey, out[3]);
+        Assert.assertSame("ARGV[1] keep-original 逐字节不变（leaseTime）", leaseMillis, out[4]);
+        Assert.assertSame("ARGV[2] keep-original 逐字节不变（lockName=持有者 hash 字段）", lockName, out[5]);
+
+        //EVALSHA 零改动语义：SCRIPT LOAD 登记后 EVALSHA 命中 keep-original 规则 → 不换名、
+        //参数数组保持原对象（Redisson 后续重入走 EVALSHA 的真实路径）
+        ScriptShaRegistry registry = new ScriptShaRegistry(64);
+        LuaScriptGate gate2 = new LuaScriptGate(new RuleMatcher(presetRules()), registry);
+        Assert.assertNull(gate2.intercept(channel(1L, "slot-4"), cmd("SCRIPT", "LOAD", TRY_LOCK_OR_MERGED)));
+        String sha = ScriptShaRegistry.sha1Hex(TRY_LOCK_OR_MERGED.getBytes(StandardCharsets.UTF_8));
+        byte[][] original = new byte[][]{
+                "EVALSHA".getBytes(StandardCharsets.UTF_8), sha.getBytes(StandardCharsets.UTF_8),
+                "1".getBytes(StandardCharsets.UTF_8), lockKey, leaseMillis, lockName};
+        Command evalsha = new Command(original);
+        Assert.assertNull(gate2.intercept(channel(1L, "slot-4"), evalsha));
+        Assert.assertSame("全 keep-original 零改动必须保持原命令对象原样（EVALSHA 不换名 EVAL）",
+                original, evalsha.getObjects());
+    }
+
+    @Test
+    public void uncollectedLockVariant_rejected() {
+        //RedissonReadLock 3.32.0 的加锁脚本（mode hash + KEYS[2] 动态拼 key）不在预置规则内
+        //（探查结论：动态拼 key 超出参数级改写模型，不纳入采集）——必须拒绝而非放行
+        LuaScriptGate gate = new LuaScriptGate(new RuleMatcher(presetRules()), new ScriptShaRegistry(64));
+        ErrorReply reply = gate.intercept(channel(1L, "slot-1"),
+                cmd("EVAL", READ_LOCK_MODE_SCRIPT_HEAD, "2", "rw-lock", "rw-timeout-prefix", "30000", "holder:1"));
+        Assert.assertNotNull("未采集的 lock 变体脚本必须拒绝", reply);
+        Assert.assertEquals("错误串逐字节精确", "ERR lua script is not registered", reply.getError());
     }
 
     @Test
@@ -406,9 +489,10 @@ public class LuaRuleEngineTest {
     // ==================================================================================
 
     @Test
-    public void presetRules_sixLoadFromClasspath() {
+    public void presetRules_nineLoadFromClasspath() {
         LuaRuleRepository repository = presetRules();
-        Assert.assertEquals("0.4a 交付 6 条预置规则", 6, repository.getAll().size());
+        Assert.assertEquals("0.4a 交付 6 条 + Task 4.3 补采加锁方向 3 条 = 9 条预置规则",
+                9, repository.getAll().size());
         List<String> ids = new ArrayList<>();
         for (LuaRule r : repository.getAll()) {
             ids.add(r.getId());
@@ -419,6 +503,9 @@ public class LuaRuleEngineTest {
         Assert.assertTrue(ids.contains("redisson-unlock-inner-2keys-exists-branch-literal-publish"));
         Assert.assertTrue(ids.contains("redisson-unlock-inner-2keys-dynamic-publish"));
         Assert.assertTrue(ids.contains(RULE_3KEYS_DYNAMIC));
+        Assert.assertTrue(ids.contains("redisson-try-lock-inner-1keys-exists-branch-hset-two-branch"));
+        Assert.assertTrue(ids.contains("redisson-try-lock-inner-1keys-exists-branch-two-branch"));
+        Assert.assertTrue(ids.contains(RULE_TRY_LOCK_OR_MERGED));
     }
 
     @Test

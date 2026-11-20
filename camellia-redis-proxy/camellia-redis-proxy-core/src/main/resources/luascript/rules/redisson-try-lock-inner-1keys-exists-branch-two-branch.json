@@ -1,0 +1,69 @@
+{
+  "id": "redisson-try-lock-inner-1keys-exists-branch-two-branch",
+  "digest": "69f6d75bc844efa49f3d0802c492885fc5a81968b688ebabf70893ba7170da47",
+  "match": {
+    "type": "exact-ast-pattern",
+    "canonical": "if (redis.call('exists', KEYS[1]) == 0) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; if (redis.call('hexists', KEYS[1], ARGV[2]) == 1) then redis.call('hincrby', KEYS[1], ARGV[2], 1); redis.call('pexpire', KEYS[1], ARGV[1]); return nil; end; return redis.call('pttl', KEYS[1]);"
+  },
+  "operations": [
+    {
+      "param": "KEYS[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[1]",
+      "action": "keep-original"
+    },
+    {
+      "param": "ARGV[2]",
+      "action": "keep-original"
+    }
+  ],
+  "members": [
+    "redisson-3.12.3",
+    "redisson-3.12.4",
+    "redisson-3.12.5",
+    "redisson-3.13.0",
+    "redisson-3.13.1",
+    "redisson-3.13.2",
+    "redisson-3.13.3",
+    "redisson-3.13.4",
+    "redisson-3.13.5",
+    "redisson-3.13.6",
+    "redisson-3.14.0",
+    "redisson-3.14.1",
+    "redisson-3.15.0",
+    "redisson-3.15.1",
+    "redisson-3.15.2",
+    "redisson-3.15.3",
+    "redisson-3.15.4",
+    "redisson-3.15.5",
+    "redisson-3.15.6",
+    "redisson-3.16.0",
+    "redisson-3.16.1",
+    "redisson-3.16.2",
+    "redisson-3.16.3",
+    "redisson-3.16.4",
+    "redisson-3.16.5",
+    "redisson-3.16.6",
+    "redisson-3.16.7",
+    "redisson-3.16.8",
+    "redisson-3.17.0",
+    "redisson-3.17.1",
+    "redisson-3.17.2",
+    "redisson-3.17.3",
+    "redisson-3.17.4",
+    "redisson-3.17.5",
+    "redisson-3.17.6",
+    "redisson-3.17.7",
+    "redisson-3.18.0",
+    "redisson-3.18.1"
+  ],
+  "method": "tryLockInnerAsync",
+  "keysExpressions": [
+    "getName()"
+  ],
+  "publishCommandSource": "",
+  "minProxyVersion": "1.4.3-wx.1",
+  "maxProxyVersion": null
+}
