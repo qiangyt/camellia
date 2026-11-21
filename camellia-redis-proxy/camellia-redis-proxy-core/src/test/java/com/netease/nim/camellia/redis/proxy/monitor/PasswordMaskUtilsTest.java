@@ -1,10 +1,14 @@
 package com.netease.nim.camellia.redis.proxy.monitor;
 
 import com.netease.nim.camellia.redis.proxy.command.Command;
+import com.netease.nim.camellia.redis.proxy.conf.ProxyDynamicConf;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 命令日志脱敏测试（plan Task 0.4 Step 5，spec 定案 36）。
@@ -70,5 +74,27 @@ public class PasswordMaskUtilsTest {
     @Test
     public void maskCommand_emptyArgs() {
         Assert.assertEquals("", PasswordMaskUtils.maskCommand(cmd()));
+    }
+
+    @Test
+    public void maskAddrForAuth_ignoresMonitorMaskSwitch() throws Exception {
+        Field confField = ProxyDynamicConf.class.getDeclaredField("conf");
+        confField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<String, String> previous = (Map<String, String>) confField.get(null);
+        String raw = "slot-user:slot-secret@127.0.0.1:6379";
+        try {
+            Map<String, String> disabled = new HashMap<>(ProxyDynamicConf.getAll());
+            disabled.put("monitor.data.mask.password.enable", "false");
+            confField.set(null, disabled);
+
+            Assert.assertEquals("原 maskAddr 保留监控总开关语义", raw, PasswordMaskUtils.maskAddr(raw));
+            Assert.assertEquals(
+                    "认证面在开关关闭时仍必须脱敏",
+                    "slot-user:" + PasswordMaskUtils.maskStr("slot-secret".length()) + "@127.0.0.1:6379",
+                    PasswordMaskUtils.maskAddrForAuth(raw));
+        } finally {
+            confField.set(null, previous);
+        }
     }
 }

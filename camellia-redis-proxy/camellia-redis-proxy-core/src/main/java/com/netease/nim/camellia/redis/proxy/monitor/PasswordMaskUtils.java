@@ -150,9 +150,25 @@ public class PasswordMaskUtils {
         return maskAddr(addr.getUrl());
     }
 
+    /**
+     * 监控展示面的地址脱敏：受 monitor.data.mask.password.enable 总开关控制，关闭时保留上游原语义。
+     * 认证日志（AUTH/连接凭证）不得调用本方法，应使用 {@link #maskAddrForAuth(String)}。
+     */
     public static String maskAddr(String addr) {
+        if (!isMaskEnable()) return addr;
+        return maskAddrAlways(addr);
+    }
+
+    /**
+     * 认证日志的地址脱敏：不受 monitor.data.mask.password.enable 监控开关影响——关闭监控脱敏不能打开
+     * AUTH/连接凭证的泄漏面。原 {@link #maskAddr(String)} 的开关语义保持不变，供非认证监控展示面使用。
+     */
+    public static String maskAddrForAuth(String addr) {
+        return maskAddrAlways(addr);
+    }
+
+    private static String maskAddrAlways(String addr) {
         try {
-            if (!isMaskEnable()) return addr;
             String maskAddr = cache.get(addr);
             if (maskAddr != null) {
                 return maskAddr;

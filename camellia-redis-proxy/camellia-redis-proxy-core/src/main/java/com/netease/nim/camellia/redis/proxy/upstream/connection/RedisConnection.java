@@ -528,8 +528,8 @@ public class RedisConnection {
         }
         if (status == RedisConnectionStatus.INVALID && channel == null
                 && heartbeatTask == null && idleCheckTask == null && queue.isEmpty() && cachedCommands.isEmpty()) {
-            //fork 补丁（终审 Critical-1）：addr.getUrl() 含 userName/password，进日志前经 maskAddr 脱敏
-            ErrorLogCollector.collect(RedisConnection.class, PasswordMaskUtils.maskAddr(addr.getUrl()) + " stop, grace = " + grace);
+            //fork 补丁（终审 Critical-1）：认证面不受监控脱敏开关影响，停止日志不得泄漏 slot 密码
+            ErrorLogCollector.collect(RedisConnection.class, PasswordMaskUtils.maskAddrForAuth(addr.getUrl()) + " stop, grace = " + grace);
             return;
         }
         if (logger.isInfoEnabled()) {
