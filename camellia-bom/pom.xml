@@ -5,7 +5,7 @@
     <artifactId>camellia-bom</artifactId>
     <!-- fork：BOM 是无 parent 的独立 pom，继承不到根 pom 的 ${revision}，版本只能硬编码；
          必须与根 pom revision（当前 1.4.3-wx.1）保持一致，升 fork 版本时两处（version + camellia.version）一起改 -->
-    <version>1.4.3-wx.1</version>
+    <version>1.4.3-wx.2</version>
     <packaging>pom</packaging>
 
     <name>Camellia BOM</name>
@@ -13,7 +13,7 @@
 
     <properties>
         <!-- fork：同上，与 version 同步硬编码，管理全部 camellia-* 依赖坐标 -->
-        <camellia.version>1.4.3-wx.1</camellia.version>
+        <camellia.version>1.4.3-wx.2</camellia.version>
         <maven-compiler-plugin.version>3.8.0</maven-compiler-plugin.version>
         <maven-resources-plugin.version>3.1.0</maven-resources-plugin.version>
         <maven-source-plugin.version>3.1.0</maven-source-plugin.version>

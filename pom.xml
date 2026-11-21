@@ -29,7 +29,7 @@
 
 	<properties>
 		<!-- fork 版本：基线 1.4.3 + wx 后缀，后续 wx 补丁递增 .wx.N -->
-		<revision>1.4.3-wx.1</revision>
+		<revision>1.4.3-wx.2</revision>
 
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<java.version>21</java.version>

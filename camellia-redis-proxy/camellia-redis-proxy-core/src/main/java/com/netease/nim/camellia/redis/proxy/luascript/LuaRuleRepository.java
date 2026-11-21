@@ -202,7 +202,7 @@ public final class LuaRuleRepository {
      * 发版升 revision 时同步改缺省值——与 .mvn/maven.config 一致）。
      */
     public static String currentProxyVersion() {
-        return ProxyDynamicConf.getString(CURRENT_VERSION_CONF_KEY, "1.4.3-wx.1");
+        return ProxyDynamicConf.getString(CURRENT_VERSION_CONF_KEY, "1.4.3-wx.2");
     }
 
     /**
