@@ -19,7 +19,6 @@
         <maven-source-plugin.version>3.1.0</maven-source-plugin.version>
         <maven-deploy-plugin.version>3.0.0-M1</maven-deploy-plugin.version>
         <maven-release-plugin.version>2.5.3</maven-release-plugin.version>
-        <maven-javadoc-plugin.version>2.9.1</maven-javadoc-plugin.version>
         <maven-gpg-plugin.version>1.5</maven-gpg-plugin.version>
     </properties>
 
@@ -578,24 +577,11 @@
                             </execution>
                         </executions>
                     </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>${maven-javadoc-plugin.version}</version>
-                        <configuration>
-                            <docencoding>UTF-8</docencoding>
-                            <encoding>UTF-8</encoding>
-                            <charset>UTF-8</charset>
-                        </configuration>
-                        <executions>
-                            <execution>
-                                <id>attach-javadocs</id>
-                                <goals>
-                                    <goal>jar</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
+                    <!-- fork：BOM 是 packaging=pom 的无 parent 独立模块，无 java 源码——
+                         attach-javadocs 对它无意义（javadoc jar 只能产出空壳），且本模块
+                         pluginManagement 管不到（无 parent），老版本 javadoc 插件 2.9.1 在
+                         JDK 21 直接 API 不兼容崩（2026-11-29 公开发布实证）。Central 对
+                         pom 打包构件只要求 pom + GPG 签名，javadoc jar 非必需，故整段剥除。 -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
