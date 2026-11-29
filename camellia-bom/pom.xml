@@ -20,6 +20,9 @@
         <maven-deploy-plugin.version>3.0.0-M1</maven-deploy-plugin.version>
         <maven-release-plugin.version>2.5.3</maven-release-plugin.version>
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
+        <!-- fork：central-publishing 与根 pom 同版本——本模块无 parent 拿不到根
+              pom 的 extensions 声明，须自挂（见 release profile 注释） -->
+        <central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>
     </properties>
 
     <url>https://github.com/netease-im/camellia</url>
@@ -595,6 +598,23 @@
                                 </goals>
                             </execution>
                         </executions>
+                    </plugin>
+                    <!-- fork：本模块无 parent（BOM 独立 pom 的有意设计），根 pom release
+                         profile 的 central-publishing extensions 声明继承不到——
+                         deploy 阶段没有 DeployLifecycleParticipant 接管，maven-deploy-plugin
+                         找不到 distributionManagement 直接失败（2026-11-29 公开发布实跑
+                         实证）。故本模块自挂 extensions=true（官方接线方式），接管
+                         deploy 走 Central Portal bundle 上传；配置与根 pom 一致
+                         （publishingServerId=central / autoPublish=false）。 -->
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>${central-publishing-maven-plugin.version}</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>false</autoPublish>
+                        </configuration>
                     </plugin>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
